@@ -1,0 +1,313 @@
+{
+  "kind": "message",
+  "version": "20261103T173731Z",
+  "selected_model": "ensemble_message_svm_message_complement_nb_0.75",
+  "artifact": "message-20261103T173731Z.joblib",
+  "sha256": "a0a197770605166ce253e48a873fc440662d55cdb206da87b972d7a7cf98eba8",
+  "validation_candidates": {
+    "message_logistic": {
+      "accuracy": 0.9934497816593887,
+      "precision": 0.9936305732484076,
+      "recall": 0.968944099378882,
+      "f1": 0.9811320754716981,
+      "roc_auc": 0.9976553823372136,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.175,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "message_svm": {
+      "accuracy": 0.9934497816593887,
+      "precision": 0.9936305732484076,
+      "recall": 0.968944099378882,
+      "f1": 0.9811320754716981,
+      "roc_auc": 0.9978775040105302,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.32499999999999996,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "message_complement_nb": {
+      "accuracy": 0.990174672489083,
+      "precision": 0.9935064935064936,
+      "recall": 0.9503105590062112,
+      "f1": 0.9714285714285714,
+      "roc_auc": 0.9877421743243799,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          8,
+          153
+        ]
+      ],
+      "threshold": 0.8499999999999999,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_svm_0.25": {
+      "accuracy": 0.9934497816593887,
+      "precision": 0.9936305732484076,
+      "recall": 0.968944099378882,
+      "f1": 0.9811320754716981,
+      "roc_auc": 0.997918637653737,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.27499999999999997,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_svm_0.5": {
+      "accuracy": 0.9934497816593887,
+      "precision": 0.9936305732484076,
+      "recall": 0.968944099378882,
+      "f1": 0.9811320754716981,
+      "roc_auc": 0.9978528238246063,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.24999999999999997,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_svm_0.75": {
+      "accuracy": 0.9934497816593887,
+      "precision": 0.9936305732484076,
+      "recall": 0.968944099378882,
+      "f1": 0.9811320754716981,
+      "roc_auc": 0.997828143638682,
+      "false_positive_rate": 0.0013245033112582781,
+      "confusion_matrix": [
+        [
+          754,
+          1
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.19999999999999998,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_complement_nb_0.25": {
+      "accuracy": 0.99235807860262,
+      "precision": 1.0,
+      "recall": 0.9565217391304348,
+      "f1": 0.9777777777777777,
+      "roc_auc": 0.9955904734482334,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          7,
+          154
+        ]
+      ],
+      "threshold": 0.6749999999999999,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_complement_nb_0.5": {
+      "accuracy": 0.99235807860262,
+      "precision": 1.0,
+      "recall": 0.9565217391304348,
+      "f1": 0.9777777777777777,
+      "roc_auc": 0.9963144255686727,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          7,
+          154
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_logistic_message_complement_nb_0.75": {
+      "accuracy": 0.9934497816593887,
+      "precision": 1.0,
+      "recall": 0.9627329192546584,
+      "f1": 0.9810126582278481,
+      "roc_auc": 0.9969067500308503,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          6,
+          155
+        ]
+      ],
+      "threshold": 0.35,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_svm_message_complement_nb_0.25": {
+      "accuracy": 0.99235807860262,
+      "precision": 1.0,
+      "recall": 0.9565217391304348,
+      "f1": 0.9777777777777777,
+      "roc_auc": 0.9962650651968243,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          7,
+          154
+        ]
+      ],
+      "threshold": 0.6999999999999998,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_svm_message_complement_nb_0.5": {
+      "accuracy": 0.99235807860262,
+      "precision": 1.0,
+      "recall": 0.9565217391304348,
+      "f1": 0.9777777777777777,
+      "roc_auc": 0.9968409362017194,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          7,
+          154
+        ]
+      ],
+      "threshold": 0.575,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    },
+    "ensemble_message_svm_message_complement_nb_0.75": {
+      "accuracy": 0.9945414847161572,
+      "precision": 1.0,
+      "recall": 0.968944099378882,
+      "f1": 0.9842271293375394,
+      "roc_auc": 0.9973839002920488,
+      "false_positive_rate": 0.0,
+      "confusion_matrix": [
+        [
+          755,
+          0
+        ],
+        [
+          5,
+          156
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 916,
+      "positive_samples": 161,
+      "negative_samples": 755
+    }
+  },
+  "test": {
+    "accuracy": 0.9871106337271751,
+    "precision": 0.9876543209876543,
+    "recall": 0.9411764705882353,
+    "f1": 0.963855421686747,
+    "roc_auc": 0.9972791218984308,
+    "false_positive_rate": 0.002628120893561104,
+    "confusion_matrix": [
+      [
+        759,
+        2
+      ],
+      [
+        10,
+        160
+      ]
+    ],
+    "threshold": 0.4999999999999999,
+    "samples": 931,
+    "positive_samples": 170,
+    "negative_samples": 761
+  },
+  "random_seed": 42,
+  "splits": {
+    "train": 4257,
+    "validation": 916,
+    "test": 931
+  },
+  "group_overlap": 0,
+  "conflicting_duplicates_removed": 0,
+  "unique_records_used": 6104,
+  "training_seconds": 8.87,
+  "dataset": "UCI SMS Spam + Mendeley SMS phishing v1; positive = spam or smishing",
+  "representation": "Word and character TF-IDF",
+  "limitations": [
+    "URL hostname-group split uses offline suffix approximation, not full public suffix list.",
+    "Static historical corpus; no external or future-domain evaluation.",
+    "Message labels measure SMS spam/smishing, not all scam or phishing categories."
+  ],
+  "feature_schema": "message-tfidf-v1"
+}

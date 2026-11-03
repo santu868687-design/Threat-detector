@@ -1,0 +1,45 @@
+# Privacy and local security
+
+The app runs on loopback. Inference uses local models and does not send scanned
+URLs/messages to external reputation or AI services. Initial dependency/dataset
+downloads contact their public providers. Visiting a website still contacts that
+website independently of this application.
+
+## Stored data
+
+- SQLite stores usernames, password hashes, successful scan inputs/results,
+  timestamps, scan source, model/policy versions and explanations.
+- Extension tokens are stored as SHA-256 hashes in SQLite; the plaintext is shown
+  once on creation and stored in the paired browser's extension-local storage.
+- Extension tab results/profile state are kept in browser session storage and
+  cleared on disconnect, account pairing changes, or protection revision changes.
+- Automatic extension scans record visited supported URLs under the paired user.
+  URL query strings can contain sensitive information. Pause protection or use
+  exact-hostname exceptions for sites you do not wish to record.
+
+No automatic expiry is implemented. Delete history/individual scans in the web
+dashboard and revoke tokens to stop a connection. Web logout alone does not revoke
+extension access. Disconnecting the popup removes its local token but does not
+delete the server-side token; revoke it in the dashboard as well.
+
+## Boundaries
+
+Histories/analytics are isolated by application user ownership. The local database
+is not encrypted; someone with access to your Windows files can read it directly.
+Do not use real secrets, OTPs, banking credentials, or private messages for a
+classroom demo. CSV exports are local copies and are not removed by history deletion.
+SQLite row deletion is not guaranteed secure physical erasure.
+
+Passwords use Werkzeug's password hashing. Web mutations use CSRF tokens. The
+server rejects unrelated web origins and non-loopback hostnames. Pairing binds a
+token to a user and extension ID. Extension-local storage is restricted to trusted
+extension contexts. These are demo safeguards, not a production security audit.
+
+Keep `.venv`, `instance`, raw datasets, model binaries, browser test profiles and
+personal scan exports out of Git. Do not include local secrets in assignment ZIPs.
+
+The web client clears account-specific results, inputs, uploads and pairing tokens
+on account/session changes. Cross-tab messages clear stale dashboards, response
+owner headers detect session changes, and a session-generation guard discards late
+responses from previous accounts. These checks complement server-side ownership;
+they are not encryption or isolation from a person with access to local files.

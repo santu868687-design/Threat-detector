@@ -1,0 +1,343 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const { webcrypto } = require("node:crypto");
+const code = fs.readFileSync("extension/background.js", "utf8");
+function environment() {
+  const stores = {
+    local: {
+      backend: "http://127.0.0.1:5000",
+      token: "test-token-long-enough-for-fixture-123",
+      enabled: true,
+      allowlist: [],
+    },
+    session: {},
+  };
+  let handler, alarmHandler;
+  const badgeText = [],
+    warnings = [],
+    requests = [],
+    scripts = [];
+  let scanOverride = {},
+    scanHook = null,
+    afterCache = null,
+    currentUrl = "https://example.com";
+  let profile = {
+    api_version: 1,
+    revision: "rev1",
+    models: { url: { version: "v1" } },
+    policy_version: "1.0.0",
+  };
+  let offline = false;
+  const storage = (area) => ({
+    async get(keys) {
+      const s = stores[area];
+      if (keys === null) return { ...s };
+      if (typeof keys === "string") return { [keys]: s[keys] };
+      return Object.fromEntries(keys.map((k) => [k, s[k]]));
+    },
+    async set(v) {
+      Object.assign(stores[area], v);
+      if (
+        area === "session" &&
+        Object.keys(v).some((k) => k.startsWith("tab:")) &&
+        afterCache
+      ) {
+        const hook = afterCache;
+        afterCache = null;
+        await hook();
+      }
+    },
+    async remove(keys) {
+      for (const k of Array.isArray(keys) ? keys : [keys])
+        delete stores[area][k];
+    },
+    async clear() {
+      stores[area] = {};
+    },
+    async setAccessLevel() {},
+  });
+  const chrome = {
+    storage: { local: storage("local"), session: storage("session") },
+    runtime: {
+      id: "a".repeat(32),
+      getManifest: () => ({ version: "1.0.0" }),
+      getURL: (path) => "chrome-extension://" + "a".repeat(32) + "/" + path,
+      onInstalled: { addListener() {} },
+      onStartup: { addListener() {} },
+      onMessage: {
+        addListener(f) {
+          handler = f;
+        },
+      },
+    },
+    action: {
+      async setBadgeText(v) {
+        badgeText.push(v.text);
+      },
+      async setBadgeBackgroundColor() {},
+      async setTitle() {},
+    },
+    tabs: {
+      async get(id) {
+        return { id, url: currentUrl };
+      },
+      async query() {
+        return [{ id: 1, url: "https://example.com" }];
+      },
+      async sendMessage(id, m) {
+        warnings.push(m);
+      },
+      onRemoved: { addListener() {} },
+    },
+    scripting: {
+      async executeScript(options) {
+        scripts.push(options);
+      },
+    },
+    alarms: {
+      async get() {
+        return true;
+      },
+      async create() {},
+      onAlarm: {
+        addListener(f) {
+          alarmHandler = f;
+        },
+      },
+    },
+    webNavigation: {
+      onCompleted: { addListener() {} },
+      onHistoryStateUpdated: { addListener() {} },
+    },
+  };
+  const fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (offline) throw new TypeError("Failed to fetch");
+    return {
+      ok: true,
+      async json() {
+        if (!url.endsWith("protection-profile") && scanHook) {
+          const hook = scanHook;
+          scanHook = null;
+          await hook();
+        }
+        return url.endsWith("protection-profile")
+          ? structuredClone(profile)
+          : {
+              id: 1,
+              kind: "url",
+              input: "https://example.com",
+              status: "Safe",
+              score: 5,
+              revision: profile.revision,
+              flags: [],
+              summary: "Low risk",
+              ...structuredClone(scanOverride),
+            };
+      },
+    };
+  };
+  vm.runInNewContext(code, {
+    chrome,
+    fetch,
+    URL,
+    AbortSignal,
+    Date,
+    Map,
+    crypto: webcrypto,
+    console,
+    structuredClone,
+  });
+  const call = (message) =>
+    new Promise((resolve) =>
+      handler(
+        message,
+        { id: chrome.runtime.id, url: chrome.runtime.getURL("popup.html") },
+        resolve,
+      ),
+    );
+  return {
+    stores,
+    call,
+    requests,
+    scripts,
+    warnings,
+    badgeText,
+    alarm: () => alarmHandler({ name: "protection-sync" }),
+    setProfile(v) {
+      profile = { ...profile, ...v };
+    },
+    setOffline(v) {
+      offline = v;
+    },
+    setResult(v) {
+      scanOverride = v;
+    },
+    setScanHook(fn) {
+      scanHook = fn;
+    },
+    setAfterCache(fn) {
+      afterCache = fn;
+    },
+    setCurrentUrl(url) {
+      currentUrl = url;
+    },
+    contentMessage(message) {
+      let responded = false;
+      handler(
+        message,
+        { id: chrome.runtime.id, tab: { id: 1 }, url: "https://example.com" },
+        () => {
+          responded = true;
+        },
+      );
+      return responded;
+    },
+  };
+}
+test("manual scan uses paired bearer identity and current profile", async () => {
+  const e = environment();
+  const r = await e.call({ type: "SCAN" });
+  assert.equal(r.status, "Safe");
+  assert.equal(e.requests.length, 2);
+  assert.equal(e.requests[1].options.headers["X-Extension-ID"], "a".repeat(32));
+  assert.equal(e.requests[1].options.credentials, "omit");
+  assert.ok(e.stores.session["tab:1"]);
+});
+test("profile revision update invalidates old tab results and rescans", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  e.setProfile({ revision: "rev2", policy_version: "2.0.0" });
+  await e.alarm();
+  assert.equal(e.stores.session.profile.revision, "rev2");
+  assert.equal(e.stores.session["tab:1"].result.revision, "rev2");
+  assert.ok(e.warnings.some((w) => w.type === "PHISHGUARD_CLEAR"));
+});
+test("backend outage clears cached results, never reports Safe", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  e.setOffline(true);
+  const r = await e.call({ type: "SCAN" });
+  assert.ok(r.error);
+  assert.equal(e.stores.session["tab:1"], undefined);
+  assert.equal(e.badgeText.at(-1), "–");
+});
+test("disconnect clears account data and future scans require pairing", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  await e.call({ type: "DISCONNECT" });
+  assert.equal(e.stores.local.token, "");
+  assert.equal(Object.keys(e.stores.session).length, 0);
+  const r = await e.call({ type: "SCAN" });
+  assert.match(r.error, /Pair/);
+});
+test("pause clears warnings and cached results", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  await e.call({ type: "SET_ENABLED", enabled: false });
+  assert.equal(e.stores.local.enabled, false);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("backend endpoint rejects non-loopback and unexpected ports", async () => {
+  const e = environment();
+  for (const backend of [
+    "https://evil.example",
+    "http://127.0.0.1:8000",
+    "http://127.0.0.1:5000/path",
+  ]) {
+    const r = await e.call({ type: "PAIR", backend, token: "a".repeat(40) });
+    assert.ok(r.error);
+  }
+  assert.equal(e.requests.length, 0);
+});
+test("content pages cannot change settings or read state", () => {
+  const e = environment();
+  assert.equal(e.contentMessage({ type: "GET_STATE" }), false);
+  assert.equal(
+    e.contentMessage({ type: "SET_ENABLED", enabled: false }),
+    false,
+  );
+  assert.equal(e.stores.local.enabled, true);
+});
+test("exceptions validate hostnames and clear old results", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  assert.ok(
+    (await e.call({ type: "SET_ALLOWLIST", hosts: ["https://example.com"] }))
+      .error,
+  );
+  assert.equal(
+    (await e.call({ type: "SET_ALLOWLIST", hosts: ["example.com"] })).ok,
+    true,
+  );
+  assert.deepEqual(Array.from(e.stores.local.allowlist), ["example.com"]);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("opening popup checks backend again and discards stale Safe on outage", async () => {
+  const e = environment();
+  await e.call({ type: "SCAN" });
+  e.setOffline(true);
+  const r = await e.call({ type: "GET_STATE" });
+  assert.ok(r.error);
+  assert.equal(r.result, null);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("minimum extension version mismatch fails safely", async () => {
+  const e = environment();
+  e.setProfile({ minimum_extension_version: "2.0.0" });
+  const r = await e.call({ type: "SCAN" });
+  assert.match(r.error, /newer extension/);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("incompatible API version fails safely", async () => {
+  const e = environment();
+  e.setProfile({ api_version: 2 });
+  const r = await e.call({ type: "SCAN" });
+  assert.match(r.error, /API changed/);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+
+test("dangerous result injects a warning into the matching tab", async () => {
+  const e = environment();
+  e.setResult({
+    status: "Dangerous",
+    score: 95,
+    summary: "High risk",
+    flags: ["one", "two", "three"],
+  });
+  const result = await e.call({ type: "SCAN" });
+  assert.equal(result.status, "Dangerous");
+  assert.equal(e.badgeText.at(-1), "!");
+  assert.equal(e.scripts.length, 1);
+  assert.equal(e.scripts[0].target.tabId, 1);
+  const warning = e.warnings.find((w) => w.type === "PHISHGUARD_WARNING");
+  assert.ok(warning);
+  assert.equal(warning.result.flags.length, 2);
+});
+test("navigation change prevents a delayed warning and cached result", async () => {
+  const e = environment();
+  e.setResult({ status: "Dangerous", score: 95 });
+  e.setCurrentUrl("https://other.example");
+  const result = await e.call({ type: "SCAN" });
+  assert.match(result.error, /Page changed/);
+  assert.equal(e.scripts.length, 0);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("disconnect during pending cache write cannot return previous-account result", async () => {
+  const e = environment();
+  e.setAfterCache(() => e.call({ type: "DISCONNECT" }));
+  const result = await e.call({ type: "SCAN" });
+  assert.match(result.error, /changed/);
+  assert.equal(e.stores.session["tab:1"], undefined);
+  assert.notEqual(e.badgeText.at(-1), "✓");
+});
+test("model revision changing during API scan refreshes profile immediately", async () => {
+  const e = environment();
+  e.setScanHook(() => e.setProfile({ revision: "rev2" }));
+  const result = await e.call({ type: "SCAN" });
+  assert.equal(result.revision, "rev2");
+  assert.equal(e.stores.session.profile.revision, "rev2");
+  assert.equal(e.stores.session["tab:1"].revision, "rev2");
+});

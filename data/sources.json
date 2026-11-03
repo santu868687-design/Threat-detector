@@ -1,0 +1,42 @@
+{
+  "urls": {
+    "download_url": "https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip",
+    "attribution": "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+website+dataset",
+    "license": "CC BY 4.0 (UCI dataset page)",
+    "sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a",
+    "downloaded_at": "2026-11-03T16:46:50.934690+00:00",
+    "members": [
+      "PhiUSIIL_Phishing_URL_Dataset.csv"
+    ]
+  },
+  "messages": {
+    "download_url": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
+    "attribution": "https://archive.ics.uci.edu/dataset/228/sms+spam+collection",
+    "license": "CC BY 4.0 (UCI dataset page)",
+    "sha256": "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3",
+    "downloaded_at": "2026-11-03T16:46:52.764083+00:00",
+    "members": [
+      "SMSSpamCollection",
+      "readme"
+    ]
+  },
+  "url_replacement": {
+    "source": "https://huggingface.co/datasets/ealvaradob/phishing-dataset",
+    "download_url": "https://huggingface.co/datasets/ealvaradob/phishing-dataset/resolve/55caf9af01ae498d68ff44886ff69a4b165eb54b/urls.json",
+    "commit": "55caf9af01ae498d68ff44886ff69a4b165eb54b",
+    "license": "Apache-2.0 according to dataset card; compiled from linked upstream resources",
+    "sha256": "32cfba42892c915b041a3f0ca6ffd0f484b2590c4c2ca91b13d3ea1330b2c9bd",
+    "downloaded_at": "2026-11-03T17:37:44.490372+00:00",
+    "reason": "UCI PhiUSIIL legitimate class has universal HTTPS+www formatting; rejected after false-positive audit."
+  },
+  "smishing": {
+    "source": "https://data.mendeley.com/datasets/f45bkkt8pr/1",
+    "doi": "10.17632/f45bkkt8pr.1",
+    "authors": "Sandhya Mishra and Devpriya Soni (2022)",
+    "license": "CC BY 4.0",
+    "download_url": "https://data.mendeley.com/public-files/datasets/f45bkkt8pr/files/edb361de-918d-469f-9106-e84823830665/file_downloaded",
+    "sha256": "9bbf3188fdad81495d8e82825648b9b63b53fc86841a3d26c02629990b233cc3",
+    "downloaded_at": "2026-11-03T17:37:21.219711+00:00",
+    "member": "Dataset_5971.csv"
+  }
+}

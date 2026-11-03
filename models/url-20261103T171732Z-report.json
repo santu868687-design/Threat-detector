@@ -1,0 +1,93 @@
+{
+  "kind": "url",
+  "version": "20261103T171732Z",
+  "selected_model": "url_logistic",
+  "artifact": "url-20261103T171732Z.joblib",
+  "sha256": "47388c89d325d3d0bebfda5be43034031f3ed2f3b14f0cb24b304a254d783cce",
+  "validation_candidates": {
+    "url_logistic": {
+      "accuracy": 0.8810312252402333,
+      "precision": 0.870530959987829,
+      "recall": 0.8386340319507548,
+      "f1": 0.8542848611525828,
+      "roc_auc": 0.9510394801751472,
+      "false_positive_rate": 0.08878764693607846,
+      "confusion_matrix": [
+        [
+          26201,
+          2553
+        ],
+        [
+          3303,
+          17166
+        ]
+      ],
+      "threshold": 0.575,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    },
+    "url_gradient_boosting": {
+      "accuracy": 0.8072242650793329,
+      "precision": 0.7593537414965986,
+      "recall": 0.7852850652205775,
+      "f1": 0.7721017364363427,
+      "roc_auc": 0.89690213916774,
+      "false_positive_rate": 0.1771579606315643,
+      "confusion_matrix": [
+        [
+          23660,
+          5094
+        ],
+        [
+          4395,
+          16074
+        ]
+      ],
+      "threshold": 0.42499999999999993,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    }
+  },
+  "test": {
+    "accuracy": 0.875152928582352,
+    "precision": 0.8612396769216807,
+    "recall": 0.8453213379058477,
+    "f1": 0.8532062664359084,
+    "roc_auc": 0.9480081077094052,
+    "false_positive_rate": 0.1024146823403329,
+    "confusion_matrix": [
+      [
+        26801,
+        3058
+      ],
+      [
+        3473,
+        18980
+      ]
+    ],
+    "threshold": 0.575,
+    "samples": 52312,
+    "positive_samples": 22453,
+    "negative_samples": 29859
+  },
+  "random_seed": 42,
+  "splits": {
+    "train": 233033,
+    "validation": 49223,
+    "test": 52312
+  },
+  "group_overlap": 0,
+  "conflicting_duplicates_removed": 20,
+  "unique_records_used": 334568,
+  "training_seconds": 174.31,
+  "dataset": "HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation",
+  "representation": "Transport/www neutral lexical features + structure",
+  "limitations": [
+    "URL hostname-group split uses offline suffix approximation, not full public suffix list.",
+    "Static historical corpus; no external or future-domain evaluation.",
+    "Message labels measure SMS spam, not all scam or phishing categories."
+  ],
+  "feature_schema": "url-lexical-v2"
+}

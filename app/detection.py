@@ -1,0 +1,379 @@
+import hashlib
+import ipaddress
+import json
+import math
+import re
+import threading
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import joblib
+import numpy as np
+from .features import normalize_url, FEATURE_SCHEMA_VERSION
+
+
+class DetectionUnavailable(Exception):
+    pass
+
+
+class Detector:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.lock = threading.RLock()
+        self.loaded = {}
+        sources = [
+            self.root / "app" / name
+            for name in ("__init__.py", "features.py", "detection.py", "model_types.py")
+        ]
+        self.backend_build = hashlib.sha256(
+            b"".join(p.read_bytes() for p in sources if p.exists())
+        ).hexdigest()[:16]
+
+    def patterns(self):
+        try:
+            data = json.loads(
+                (self.root / "config" / "threat_patterns.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            if (
+                not isinstance(data.get("version"), str)
+                or not isinstance(data.get("url_terms"), list)
+                or not isinstance(data.get("message_patterns"), list)
+            ):
+                raise ValueError("Invalid policy structure")
+            if any(
+                not isinstance(term, str) or len(term) > 200
+                for term in data["url_terms"]
+            ):
+                raise ValueError("Invalid URL terms")
+            for rule in data["message_patterns"]:
+                if (
+                    not isinstance(rule.get("pattern"), str)
+                    or len(rule["pattern"]) > 1000
+                    or not isinstance(rule.get("explanation"), str)
+                ):
+                    raise ValueError("Invalid message rule")
+                re.compile(rule["pattern"], re.I)
+            return data
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            re.error,
+        ) as error:
+            raise DetectionUnavailable(
+                "Threat policy is unavailable; check its JSON configuration."
+            ) from error
+
+    def pointer(self, kind):
+        try:
+            data = json.loads(
+                (self.root / "models" / f"{kind}-current.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            artifact = data["artifact"]
+            if Path(artifact).name != artifact or not artifact.endswith(".joblib"):
+                raise ValueError("Invalid artifact path")
+            if not (self.root / "models" / artifact).is_file():
+                raise ValueError("Model artifact is missing")
+            if not 0 < float(data["threshold"]) < 1:
+                raise ValueError("Invalid threshold")
+            expected = FEATURE_SCHEMA_VERSION if kind == "url" else "message-tfidf-v1"
+            if data.get("feature_schema") != expected:
+                raise ValueError(
+                    "Feature schema changed; restart/update the backend before scanning."
+                )
+            return data
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise DetectionUnavailable(
+                f"{kind.title()} model is unavailable. Run the training command in README."
+            ) from error
+
+    def profile(self, patterns=None):
+        patterns = patterns if patterns is not None else self.patterns()
+        models = {}
+        for kind in ("url", "message"):
+            try:
+                data = self.pointer(kind)
+                models[kind] = {
+                    "version": data["version"],
+                    "sha256": data["sha256"],
+                    "dangerous_at": 70,
+                    "suspicious_at": 30,
+                    "model_threshold": data["threshold"],
+                }
+            except DetectionUnavailable:
+                models[kind] = None
+        try:
+            release = json.loads(
+                (self.root / "config" / "release.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError) as error:
+            raise DetectionUnavailable("Release metadata is unavailable.") from error
+        content = {
+            **release,
+            "backend_build": self.backend_build,
+            "policy_version": patterns["version"],
+            "models": models,
+            "scoring": "Model-derived risk index, not a calibrated probability.",
+            "score_policy_version": "risk-index-v1",
+            "sync_interval_seconds": 60,
+        }
+        content["revision"] = hashlib.sha256(
+            json.dumps(
+                {"profile": content, "patterns": patterns}, sort_keys=True
+            ).encode()
+        ).hexdigest()[:20]
+        return content
+
+    def model(self, kind):
+        pointer = self.pointer(kind)
+        with self.lock:
+            old = self.loaded.get(kind)
+            if old and old[0] == pointer:
+                return old[1], pointer
+            path = self.root / "models" / pointer["artifact"]
+            try:
+                if hashlib.sha256(path.read_bytes()).hexdigest() != pointer["sha256"]:
+                    raise ValueError("Checksum mismatch")
+                model = joblib.load(path)
+            except Exception as error:
+                raise DetectionUnavailable(
+                    "Model artifact failed verification or loading."
+                ) from error
+            self.loaded[kind] = (pointer, model)
+            return model, pointer
+
+    def analyze(self, kind, value):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Enter a URL or message to scan.")
+        value = value.strip()
+        if kind not in ("url", "message"):
+            raise ValueError("Choose URL or message analysis.")
+        if len(value) > (4096 if kind == "url" else 10000):
+            raise ValueError(
+                "Input is too long (URL: 4096; message: 10000 characters)."
+            )
+        if kind == "url":
+            value = validate_url(value)
+        # Freeze a consistent policy/model snapshot through the inference operation.
+        with self.lock:
+            patterns = self.patterns()
+            profile = self.profile(patterns)
+            model, pointer = self.model(kind)
+            if (
+                profile["models"][kind] is None
+                or profile["models"][kind]["sha256"] != pointer["sha256"]
+                or profile["models"][kind]["model_threshold"] != pointer["threshold"]
+            ):
+                raise DetectionUnavailable("Model changed during scan. Please retry.")
+            probability = float(model.predict_proba([value])[0, 1])
+            if not math.isfinite(probability) or not 0 <= probability <= 1:
+                raise DetectionUnavailable("Model returned an invalid output.")
+            score = risk_index(probability, pointer["threshold"])
+            status = (
+                "Dangerous"
+                if probability >= pointer["threshold"]
+                else "Suspicious"
+                if probability >= pointer["threshold"] * 0.6
+                else "Safe"
+            )
+            flags = (
+                url_flags(value, patterns)
+                if kind == "url"
+                else message_flags(value, patterns)
+            )
+            contributions = explain_model(model, value)
+            components = explain_components(model, value)
+        return {
+            "kind": kind,
+            "input": value,
+            "score": score,
+            "status": status,
+            "model_version": pointer["version"],
+            "policy_version": patterns["version"],
+            "revision": profile["revision"],
+            "thresholds": {"suspicious": 30, "dangerous": 70},
+            "model_output": round(probability, 6),
+            "score_policy_version": "risk-index-v1",
+            "flags": flags,
+            "model_signals": contributions,
+            "model_components": components,
+            "summary": summary(kind, status),
+            "limitations": "URL text only; no webpage/reputation checks."
+            if kind == "url"
+            else "English SMS spam/smishing model; broader scam coverage is not validated.",
+            "score_meaning": "Model-derived risk index; not a calibrated probability or safety guarantee.",
+        }
+
+
+def risk_index(output, threshold):
+    """Monotonic display mapping; raw validation cutoff maps to a risk index of 70.
+
+    Anchors: model output 0 -> 0; 0.6*cutoff -> 30; cutoff -> 70; 1 -> 100.
+    Observed warning rules do not add artificial score points.
+    """
+    if output < threshold * 0.6:
+        value = output / (threshold * 0.6) * 30
+        return round(min(value, 29.99), 2)
+    if output < threshold:
+        value = 30 + (output - threshold * 0.6) / (threshold * 0.4) * 40
+        return round(min(value, 69.99), 2)
+    return round(min(100, 70 + (output - threshold) / (1 - threshold) * 30), 2)
+
+
+def validate_url(value):
+    if re.search(r"[\s\x00-\x1f\x7f]", value):
+        raise ValueError("URLs cannot contain whitespace or control characters.")
+    value = normalize_url(value)
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname
+        port = parsed.port
+        if parsed.scheme not in ("http", "https") or not host:
+            raise ValueError()
+        ascii_host = host.encode("idna").decode("ascii")
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            labels = ascii_host.rstrip(".").split(".")
+            if (
+                len(labels) < 2
+                or len(ascii_host) > 253
+                or any(
+                    not re.fullmatch(
+                        r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", s
+                    )
+                    for s in labels
+                )
+            ):
+                raise ValueError()
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        raise ValueError(
+            "Enter a valid HTTP or HTTPS URL with a full hostname."
+        ) from None
+    return value
+
+
+def url_flags(value, patterns):
+    p = urlsplit(value)
+    host = p.hostname or ""
+    flags = []
+    if p.scheme == "http":
+        flags.append(
+            "The URL uses HTTP. Traffic encryption is not indicated by this URL."
+        )
+    if "@" in p.netloc:
+        flags.append(
+            "The URL contains user information before @, which can disguise the actual host."
+        )
+    try:
+        ipaddress.ip_address(host)
+        flags.append(
+            "The host is an IP address rather than a recognizable domain name."
+        )
+    except ValueError:
+        pass
+    if "xn--" in host or not host.isascii():
+        flags.append(
+            "The hostname uses internationalized characters; check for look-alike spelling."
+        )
+    if len(value) > 100:
+        flags.append("The URL is unusually long and may conceal its destination.")
+    if host.count(".") > 3:
+        flags.append(
+            "The hostname has several subdomains; identify the actual registered domain."
+        )
+    terms = [t for t in patterns["url_terms"] if t in value.lower()]
+    if terms:
+        flags.append(
+            "Account-related terms appear in the URL: " + ", ".join(terms[:5]) + "."
+        )
+    if "%" in value:
+        flags.append(
+            "Percent-encoded characters are present and can obscure the visible URL."
+        )
+    return flags or [
+        "No configured structural warning signs were found; the model still evaluates the full URL."
+    ]
+
+
+def message_flags(value, patterns):
+    flags = [
+        rule["explanation"]
+        for rule in patterns["message_patterns"]
+        if re.search(rule["pattern"], value, re.I)
+    ]
+    if re.search(r"https?://|www\.", value, re.I):
+        flags.append(
+            "The message includes a link. Scan its URL separately before opening it."
+        )
+    return flags or [
+        "No configured language warning signs were found; the text model still evaluates the message."
+    ]
+
+
+def explain_model(model, value):
+    classifier = getattr(model, "named_steps", {}).get("classifier")
+    if not hasattr(classifier, "coef_"):
+        return []
+    try:
+        features = model.named_steps["features"]
+        vector = features.transform([value])
+        names = features.get_feature_names_out()
+        values = vector.toarray()[0] if hasattr(vector, "toarray") else vector[0]
+        contributions = values * classifier.coef_[0]
+        selected = [
+            i for i in np.argsort(contributions)[::-1] if contributions[i] > 0.05
+        ][:6]
+        return [
+            {
+                "feature": str(names[i]),
+                "contribution": round(float(contributions[i]), 3),
+                "meaning": "Positive contribution to model log-odds, not independent evidence.",
+            }
+            for i in selected
+        ]
+    except (AttributeError, ValueError):
+        return []
+
+
+def explain_components(model, value):
+    """Exact averaging trace for ensembles; does not invent feature attributions."""
+    if not hasattr(model, "models") or not hasattr(model, "weights"):
+        return []
+    total = sum(model.weights)
+    result = []
+    names = {
+        "LogisticRegression": "Logistic regression",
+        "HistGradientBoostingClassifier": "Gradient boosting",
+        "CalibratedClassifierCV": "Calibrated linear SVM",
+        "ComplementNB": "Complement Naive Bayes",
+    }
+    for component, weight in zip(model.models, model.weights):
+        output = float(component.predict_proba([value])[0, 1])
+        classifier = getattr(component, "named_steps", {}).get("classifier")
+        name = type(classifier).__name__
+        result.append(
+            {
+                "name": names.get(name, name),
+                "weight": weight / total,
+                "model_output": round(output, 6),
+                "weighted_output": round(output * weight / total, 6),
+            }
+        )
+    return result
+
+
+def summary(kind, status):
+    if status == "Dangerous":
+        return "High model-detected risk. Avoid entering credentials, making payments, or following instructions until independently verified."
+    if status == "Suspicious":
+        return "Some risk is detected. Verify the sender and destination through a trusted independent channel."
+    return "Low model-detected risk. This result does not establish that the destination or sender is trustworthy."

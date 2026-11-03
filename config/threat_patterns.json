@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "url_terms": ["verify", "password", "wallet", "login", "account", "secure", "update"],
+  "message_patterns": [
+    {"id": "urgency", "pattern": "\\b(urgent|immediately|act now|within 24 hours|suspended)\\b", "explanation": "The message uses urgency or threatens account suspension."},
+    {"id": "prize", "pattern": "\\b(won|winner|lottery|claim your|cash prize|free prize)\\b", "explanation": "The message offers a prize or asks you to claim a reward."},
+    {"id": "credentials", "pattern": "\\b(password|otp|pin|bank details|credit card|verify your account)\\b", "explanation": "The message refers to sensitive credentials or financial details."},
+    {"id": "payment", "pattern": "\\b(wire transfer|gift card|processing fee|send money|bitcoin)\\b", "explanation": "The message mentions a payment method or a fee often used in scams."}
+  ]
+}

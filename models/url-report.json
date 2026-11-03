@@ -1,0 +1,159 @@
+{
+  "kind": "url",
+  "version": "20261103T172614Z",
+  "selected_model": "ensemble_url_logistic_url_gradient_boosting_0.5",
+  "artifact": "url-20261103T172614Z.joblib",
+  "sha256": "5a11a19c3c7a321c9eb231b9ffcfc545bfea3db788b85fbd6cad18df39781578",
+  "validation_candidates": {
+    "url_logistic": {
+      "accuracy": 0.8810312252402333,
+      "precision": 0.870530959987829,
+      "recall": 0.8386340319507548,
+      "f1": 0.8542848611525828,
+      "roc_auc": 0.9510394801751472,
+      "false_positive_rate": 0.08878764693607846,
+      "confusion_matrix": [
+        [
+          26201,
+          2553
+        ],
+        [
+          3303,
+          17166
+        ]
+      ],
+      "threshold": 0.575,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    },
+    "url_gradient_boosting": {
+      "accuracy": 0.8072242650793329,
+      "precision": 0.7593537414965986,
+      "recall": 0.7852850652205775,
+      "f1": 0.7721017364363427,
+      "roc_auc": 0.89690213916774,
+      "false_positive_rate": 0.1771579606315643,
+      "confusion_matrix": [
+        [
+          23660,
+          5094
+        ],
+        [
+          4395,
+          16074
+        ]
+      ],
+      "threshold": 0.42499999999999993,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    },
+    "ensemble_url_logistic_url_gradient_boosting_0.25": {
+      "accuracy": 0.8559210125347907,
+      "precision": 0.8167653327018707,
+      "recall": 0.8425423811617568,
+      "f1": 0.8294536360138515,
+      "roc_auc": 0.9379428318839673,
+      "false_positive_rate": 0.13455519232106838,
+      "confusion_matrix": [
+        [
+          24885,
+          3869
+        ],
+        [
+          3223,
+          17246
+        ]
+      ],
+      "threshold": 0.42499999999999993,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    },
+    "ensemble_url_logistic_url_gradient_boosting_0.5": {
+      "accuracy": 0.8944192755419215,
+      "precision": 0.8930005146680391,
+      "recall": 0.8476720895011969,
+      "f1": 0.8697461089250357,
+      "roc_auc": 0.9527316771978798,
+      "false_positive_rate": 0.07230298393267023,
+      "confusion_matrix": [
+        [
+          26675,
+          2079
+        ],
+        [
+          3118,
+          17351
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    },
+    "ensemble_url_logistic_url_gradient_boosting_0.75": {
+      "accuracy": 0.8893606647299027,
+      "precision": 0.8875703008100717,
+      "recall": 0.8403927890957057,
+      "f1": 0.8633375156838143,
+      "roc_auc": 0.9542218899477489,
+      "false_positive_rate": 0.07578076093760867,
+      "confusion_matrix": [
+        [
+          26575,
+          2179
+        ],
+        [
+          3267,
+          17202
+        ]
+      ],
+      "threshold": 0.5499999999999999,
+      "samples": 49223,
+      "positive_samples": 20469,
+      "negative_samples": 28754
+    }
+  },
+  "test": {
+    "accuracy": 0.878861446704389,
+    "precision": 0.8678780131482834,
+    "recall": 0.8466574622544871,
+    "f1": 0.8571364158982798,
+    "roc_auc": 0.9424998930565038,
+    "false_positive_rate": 0.09692220101142034,
+    "confusion_matrix": [
+      [
+        26965,
+        2894
+      ],
+      [
+        3443,
+        19010
+      ]
+    ],
+    "threshold": 0.4999999999999999,
+    "samples": 52312,
+    "positive_samples": 22453,
+    "negative_samples": 29859
+  },
+  "random_seed": 42,
+  "splits": {
+    "train": 233033,
+    "validation": 49223,
+    "test": 52312
+  },
+  "group_overlap": 0,
+  "conflicting_duplicates_removed": 20,
+  "unique_records_used": 334568,
+  "training_seconds": 181.72,
+  "dataset": "HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation",
+  "representation": "Transport/www neutral lexical features + structure",
+  "limitations": [
+    "URL hostname-group split uses offline suffix approximation, not full public suffix list.",
+    "Static historical corpus; no external or future-domain evaluation.",
+    "Message labels measure SMS spam, not all scam or phishing categories."
+  ],
+  "feature_schema": "url-lexical-v2"
+}

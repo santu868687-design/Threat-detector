@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="AI PhishGuard — local URL and scam message analysis."
+    />
+    <title>AI PhishGuard · Threat overview</title>
+    <link rel="icon" href="/static/shield.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/vendor/chart.umd.js" defer></script>
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <div id="auth-screen" class="auth-screen">
+      <div class="auth-story">
+        <a class="brand" href="/"
+          ><img src="/static/shield.svg" alt="" /><span
+            >phishguard<span class="brand-ai">AI</span></span
+          ></a
+        >
+        <div>
+          <span class="eyebrow">A LITTLE CAUTION. A LOT OF CONFIDENCE.</span>
+          <h1>Look closer.<br />Browse smarter.</h1>
+          <p>
+            Your local workspace for investigating suspicious links and
+            messages. Understand the signals before you take the next step.
+          </p>
+          <div class="auth-orbit" aria-hidden="true">
+            <span class="orbit-shield">✓</span><i></i><i></i><i></i
+            ><b>URL ANALYSIS</b><em>MESSAGE INTELLIGENCE</em>
+          </div>
+        </div>
+        <small>Private histories · Local analysis · Explainable results</small>
+      </div>
+      <main class="auth-card">
+        <span class="eyebrow">WELCOME TO YOUR SECURITY WORKSPACE</span>
+        <h2 id="auth-heading">Good to see you.</h2>
+        <p id="auth-description">Sign in to your private threat dashboard.</p>
+        <form id="auth-form">
+          <label for="username">Username</label
+          ><input
+            id="username"
+            name="username"
+            autocomplete="username"
+            minlength="3"
+            maxlength="32"
+            placeholder="Your username"
+            required
+          />
+          <label for="password">Password</label
+          ><input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            minlength="10"
+            maxlength="128"
+            placeholder="At least 10 characters"
+            required
+          />
+          <p class="form-error" id="auth-error" role="alert"></p>
+          <button class="button primary" id="auth-submit" type="submit">
+            Sign in <span>↗</span>
+          </button>
+        </form>
+        <p class="auth-switch">
+          <span id="auth-switch-text">New to PhishGuard?</span>
+          <button class="text-button" id="auth-toggle">
+            Create an account
+          </button>
+        </p>
+        <div class="privacy-note">
+          <span>⌁</span>
+          <p>
+            This application runs on your computer. Scan history is stored
+            locally and is visible only to your signed-in account through the
+            app.
+          </p>
+        </div>
+      </main>
+    </div>
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="/"
+          ><img src="/static/shield.svg" alt="" /><span
+            >phishguard<span class="brand-ai">AI</span></span
+          ></a
+        >
+        <div class="nav-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          <button class="nav-item active" data-page="overview">
+            <span>▦</span>Overview
+          </button>
+          <button class="nav-item" data-page="scanner">
+            <span>⌕</span>Threat scanner
+          </button>
+          <button class="nav-item" data-page="bulk">
+            <span>▤</span>Bulk analysis
+          </button>
+          <button class="nav-item" data-page="history">
+            <span>◷</span>Scan history
+          </button>
+          <div class="nav-label">PROTECTION</div>
+          <button class="nav-item" data-page="extension">
+            <span>⬡</span>Browser extension
+          </button>
+          <button class="nav-item" data-page="models">
+            <span>◈</span>Model performance
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="local-card">
+            <span class="live-dot"></span><strong>Local workspace</strong>
+            <p>Analysis stays on this device.</p>
+            <small id="sidebar-model-state">Checking detection service…</small>
+          </div>
+          <div class="account">
+            <span class="avatar" id="avatar">U</span>
+            <div>
+              <strong id="account-name">User</strong
+              ><small>Private account</small>
+            </div>
+            <button id="logout" title="Sign out" aria-label="Sign out">
+              ↪
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div class="main-shell">
+        <header class="topbar">
+          <div>
+            <span class="breadcrumb">Workspace</span
+            ><span class="crumb-divider">/</span
+            ><strong id="breadcrumb-current">Overview</strong>
+          </div>
+          <div class="topbar-right">
+            <span class="local-badge"><i></i> LOCAL MODE</span
+            ><span id="today"></span>
+          </div>
+        </header>
+        <main class="content">
+          <section id="page-overview" class="page">
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">YOUR DIGITAL WATCHTOWER</span>
+                <h1>Threat overview<span class="heading-dot">.</span></h1>
+                <p>
+                  A clearer picture of the links and messages you investigate.
+                </p>
+              </div>
+              <button class="button primary" data-go="scanner">
+                ＋ New scan
+              </button>
+            </div>
+            <div class="status-strip">
+              <span class="live-dot"></span
+              ><strong id="protection-state">Checking detection models</strong
+              ><span class="strip-divider">|</span
+              ><span>Local analysis. Private history.</span
+              ><button class="text-button" data-go="extension">
+                Connect your browser ↗
+              </button>
+            </div>
+            <div class="stats-grid">
+              <article class="stat-card">
+                <div>
+                  <span>Total URLs scanned</span
+                  ><i class="stat-icon neutral">⌕</i>
+                </div>
+                <strong id="stat-total">0</strong
+                ><small>Your completed URL scans</small>
+              </article>
+              <article class="stat-card">
+                <div><span>Safe</span><i class="stat-icon safe">✓</i></div>
+                <strong id="stat-safe">0</strong
+                ><small
+                  ><span class="mini-dot safe-bg"></span>Low detected
+                  risk</small
+                >
+              </article>
+              <article class="stat-card">
+                <div>
+                  <span>Suspicious</span><i class="stat-icon suspicious">!</i>
+                </div>
+                <strong id="stat-suspicious">0</strong
+                ><small
+                  ><span class="mini-dot suspicious-bg"></span>Worth a closer
+                  look</small
+                >
+              </article>
+              <article class="stat-card">
+                <div>
+                  <span>Dangerous</span><i class="stat-icon dangerous">×</i>
+                </div>
+                <strong id="stat-dangerous">0</strong
+                ><small
+                  ><span class="mini-dot dangerous-bg"></span>High detected
+                  risk</small
+                >
+              </article>
+            </div>
+            <div class="overview-grid">
+              <article class="panel trend-panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Scanning activity</h2>
+                    <p>Your URL and message scans over time</p>
+                  </div>
+                  <span class="subtle-chip">Last 14 days · UTC</span>
+                </div>
+                <div class="chart-wrap">
+                  <canvas
+                    id="trend-chart"
+                    aria-label="Daily scan activity"
+                    role="img"
+                  ></canvas>
+                </div>
+              </article>
+              <article class="panel distribution-panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Threat distribution</h2>
+                    <p>Completed URL scans</p>
+                  </div>
+                  <span>◔</span>
+                </div>
+                <div class="donut-wrap">
+                  <canvas
+                    id="distribution-chart"
+                    role="img"
+                    aria-label="URL threat distribution"
+                  ></canvas>
+                  <div class="donut-center">
+                    <strong id="donut-total">0</strong><small>URL SCANS</small>
+                  </div>
+                </div>
+                <div class="chart-legend">
+                  <span><i class="safe-bg"></i>Safe</span
+                  ><span><i class="suspicious-bg"></i>Suspicious</span
+                  ><span><i class="dangerous-bg"></i>Dangerous</span>
+                </div>
+              </article>
+            </div>
+            <article class="panel recent-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>
+                    Recent investigations
+                    <span id="recent-count" class="count-chip">0</span>
+                  </h2>
+                  <p>Your latest URL and message checks</p>
+                </div>
+                <button class="text-button" data-go="history">
+                  View all history ↗
+                </button>
+              </div>
+              <div id="recent-table"></div>
+            </article>
+            <div class="insight-banner">
+              <span class="insight-symbol">✦</span>
+              <div>
+                <strong>Understand the why behind every score.</strong>
+                <p>
+                  Each scan combines a trained model with visible warning signs.
+                  A low score is a signal, never a safety guarantee.
+                </p>
+              </div>
+              <button class="text-button" data-go="scanner">
+                Investigate a link →
+              </button>
+            </div>
+          </section>
+
+          <section id="page-scanner" class="page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">PAUSE. INSPECT. DECIDE.</span>
+                <h1>Threat scanner<span class="heading-dot">.</span></h1>
+                <p>Give a suspicious link or message a second look.</p>
+              </div>
+              <span class="subtle-chip">No target websites are opened</span>
+            </div>
+            <div class="scanner-grid">
+              <article class="panel scan-panel">
+                <div class="tabs" role="tablist">
+                  <button
+                    id="tab-url"
+                    class="tab active"
+                    role="tab"
+                    aria-selected="true"
+                    data-kind="url"
+                  >
+                    ⌕ URL scanner</button
+                  ><button
+                    id="tab-message"
+                    class="tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-kind="message"
+                  >
+                    ▣ Message scanner
+                  </button>
+                </div>
+                <form id="scan-form">
+                  <h2 id="scan-title">Where does this link lead?</h2>
+                  <p id="scan-help">
+                    Paste a URL to analyze its structure and model-detected
+                    risk.
+                  </p>
+                  <label for="scan-input" id="scan-label">Website URL</label
+                  ><textarea
+                    id="scan-input"
+                    rows="4"
+                    placeholder="https://example.com"
+                    maxlength="4096"
+                    required
+                    spellcheck="false"
+                  ></textarea>
+                  <div class="input-meta">
+                    <span id="scan-input-note"
+                      >HTTP and HTTPS links supported</span
+                    ><span id="input-length">0 / 4096</span>
+                  </div>
+                  <button class="button primary full" id="scan-submit">
+                    Analyze URL <span>↗</span>
+                  </button>
+                  <p class="form-error" id="scan-error" role="alert"></p>
+                </form>
+                <div class="scan-footnote">
+                  <span>⌁</span>
+                  <p>
+                    Successful scans are saved to your private local history.
+                    Never paste passwords or one-time codes.
+                  </p>
+                </div>
+              </article>
+              <div id="scan-result" aria-live="polite">
+                <article class="panel result-placeholder">
+                  <div class="radar-visual" aria-hidden="true">
+                    <span>⌕</span>
+                  </div>
+                  <span class="eyebrow">EVIDENCE BEFORE ACTION</span>
+                  <h2>Every link tells a story.</h2>
+                  <p>
+                    Your risk score, warning signs and model analysis will
+                    appear here.
+                  </p>
+                  <div class="status-examples">
+                    <span class="pill Safe">Safe</span
+                    ><span class="pill Suspicious">Suspicious</span
+                    ><span class="pill Dangerous">Dangerous</span>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <section id="page-bulk" class="page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">MORE LINKS. ONE WORKFLOW.</span>
+                <h1>Bulk analysis<span class="heading-dot">.</span></h1>
+                <p>
+                  Analyze up to 100 URLs in a batch, with a result for every
+                  row.
+                </p>
+              </div>
+            </div>
+            <article class="panel bulk-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Build your investigation list</h2>
+                  <p>
+                    Paste one URL per line, or upload a UTF-8 TXT/CSV file up to
+                    1 MiB.
+                  </p>
+                </div>
+              </div>
+              <form id="bulk-form">
+                <label for="bulk-input">URLs to investigate</label
+                ><textarea
+                  id="bulk-input"
+                  rows="7"
+                  placeholder="https://example.com&#10;https://another-example.org"
+                  spellcheck="false"
+                ></textarea>
+                <div class="bulk-controls">
+                  <label class="file-picker"
+                    >▤ <span>Choose CSV or TXT</span
+                    ><input
+                      id="bulk-file"
+                      type="file"
+                      accept=".csv,.txt" /></label
+                  ><span id="bulk-filename" class="muted">No file selected</span
+                  ><button class="text-button" id="clear-file" type="button">
+                    Clear file</button
+                  ><button class="button primary" id="bulk-submit">
+                    Analyze batch ↗
+                  </button>
+                </div>
+                <p class="form-error" id="bulk-error" role="alert"></p>
+                <p class="muted small">
+                  For multi-column CSV, include a column named <code>url</code>.
+                  Uploaded files take priority over pasted text.
+                </p>
+              </form>
+            </article>
+            <div id="bulk-results" aria-live="polite"></div>
+          </section>
+
+          <section id="page-history" class="page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">YOUR INVESTIGATION TRAIL</span>
+                <h1>Scan history<span class="heading-dot">.</span></h1>
+                <p>
+                  Revisit results and manage the data stored in your account.
+                </p>
+              </div>
+              <a
+                href="/api/history/export"
+                class="button secondary"
+                id="export-link"
+                >↓ Export CSV</a
+              >
+            </div>
+            <article class="panel">
+              <div class="history-toolbar">
+                <div>
+                  <label class="sr-only" for="filter-kind">Input type</label
+                  ><select id="filter-kind">
+                    <option value="">All input types</option>
+                    <option value="url">URLs</option>
+                    <option value="message">Messages</option></select
+                  ><label class="sr-only" for="filter-status"
+                    >Threat status</label
+                  ><select id="filter-status">
+                    <option value="">All statuses</option>
+                    <option>Safe</option>
+                    <option>Suspicious</option>
+                    <option>Dangerous</option>
+                  </select>
+                </div>
+                <button class="text-button danger-text" id="clear-history">
+                  Delete all my history
+                </button>
+              </div>
+              <div id="history-table"></div>
+              <div class="pagination">
+                <span id="history-summary">0 results</span>
+                <div>
+                  <button class="button secondary small-button" id="prev-page">
+                    ← Previous</button
+                  ><button class="button secondary small-button" id="next-page">
+                    Next →
+                  </button>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <section id="page-extension" class="page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow"
+                  >YOUR BROWSER. WITH A SECOND OPINION.</span
+                >
+                <h1>Browser protection<span class="heading-dot">.</span></h1>
+                <p>
+                  Connect Chrome or Edge to the same local detection engine.
+                </p>
+              </div>
+              <span class="subtle-chip">Manifest V3</span>
+            </div>
+            <div class="extension-grid">
+              <article class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Pair your extension</h2>
+                    <p>A private, revocable connection to your account.</p>
+                  </div>
+                  <span class="stat-icon neutral">⬡</span>
+                </div>
+                <ol class="setup-steps">
+                  <li>
+                    <strong>Load the extension</strong>
+                    <p>
+                      Open your browser’s extensions page, enable Developer
+                      mode, then Load unpacked and select this project’s
+                      <code>extension</code> folder.
+                    </p>
+                  </li>
+                  <li>
+                    <strong>Copy its extension ID</strong>
+                    <p>
+                      Find the 32-letter ID in the extension popup or browser’s
+                      extension details.
+                    </p>
+                  </li>
+                  <li>
+                    <strong>Create a pairing token</strong>
+                    <p>
+                      Paste the ID below. Copy the generated token into the
+                      extension popup and select Connect.
+                    </p>
+                  </li>
+                </ol>
+                <form id="pair-form">
+                  <label for="extension-id">Extension ID</label
+                  ><input
+                    id="extension-id"
+                    placeholder="32 lowercase letters"
+                    minlength="32"
+                    maxlength="32"
+                    required
+                    spellcheck="false"
+                  /><button class="button primary full" id="pair-submit">
+                    Generate pairing token ↗
+                  </button>
+                  <p id="pair-error" class="form-error" role="alert"></p>
+                </form>
+                <div id="pair-result" hidden>
+                  <label for="pair-token"
+                    >Copy this token now — it is shown once</label
+                  ><textarea id="pair-token" rows="2" readonly></textarea
+                  ><button id="copy-token" class="button secondary">
+                    Copy token
+                  </button>
+                </div>
+              </article>
+              <div>
+                <article class="panel sync-card">
+                  <span class="eyebrow">ONE ENGINE. ALWAYS IN STEP.</span>
+                  <h2>Protection that stays connected.</h2>
+                  <p>
+                    The extension checks for model and threat-pattern updates
+                    every minute while your browser is running. Every new scan
+                    uses the backend’s current model.
+                  </p>
+                  <div id="sync-details" class="version-list"></div>
+                  <p class="small muted">
+                    Keep the local Flask server running. Backend failure is
+                    displayed as unavailable. Extension code and permission
+                    changes require reloading the unpacked extension.
+                  </p>
+                </article>
+                <article class="panel pairing-list">
+                  <div class="panel-heading">
+                    <div>
+                      <h2>Paired connections</h2>
+                      <p>Revoke a token to disconnect it.</p>
+                    </div>
+                  </div>
+                  <div id="token-list"></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <section id="page-models" class="page" hidden>
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">MEASURED. DOCUMENTED. EXPLAINED.</span>
+                <h1>Model performance<span class="heading-dot">.</span></h1>
+                <p>
+                  Actual held-out results, with the context needed to interpret
+                  them.
+                </p>
+              </div>
+            </div>
+            <div id="model-reports" class="model-grid"></div>
+            <article class="panel evaluation-note">
+              <h2>What these numbers mean</h2>
+              <p>
+                Models and binary operating thresholds are selected on
+                validation data. The final test set is kept separate.
+                “Suspicious” is a review band below that binary threshold, so
+                binary metrics do not measure a three-class ground truth.
+              </p>
+              <p>
+                Historical dataset results do not guarantee accuracy on new
+                threats. URL analysis uses URL text only. Message evaluation
+                measures English SMS spam/smishing, which is narrower than scam
+                detection. Warning signs describe observed patterns and do not
+                independently prove a threat.
+              </p>
+            </article>
+          </section>
+          <footer>
+            <span>AI PhishGuard <b>·</b> Look closer. Browse smarter.</span
+            ><span>College research project <b>·</b> Local-first analysis</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <dialog id="detail-dialog">
+      <div class="dialog-top">
+        <h2>Investigation details</h2>
+        <button id="close-dialog" aria-label="Close details">×</button>
+      </div>
+      <div id="detail-content"></div>
+    </dialog>
+  </body>
+</html>
