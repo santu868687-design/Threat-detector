@@ -37,7 +37,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m ml.download_data
 .\.venv\Scripts\python.exe -m ml.download_url_corpus
 .\.venv\Scripts\python.exe -m ml.download_smishing
-.\.venv\Scripts\python.exe -m ml.train
+.\.venv\Scripts\python.exe -m ml.train --kind url --max-urls 0 --url-mode streaming
+.\.venv\Scripts\python.exe -m ml.train --kind message
 .\.venv\Scripts\python.exe run.py
 ```
 

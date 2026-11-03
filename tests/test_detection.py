@@ -6,7 +6,13 @@ import shutil
 import pytest
 from app.detection import Detector, DetectionUnavailable, validate_url
 from app.detection import risk_index
-from app.features import model_url_text, URLFeatures
+from app.features import (
+    model_url_text,
+    URLFeatures,
+    FEATURE_NAMES,
+    brand_features,
+    URLCategories,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -107,6 +113,31 @@ def test_url_model_representation_ignores_transport_and_www_shortcuts():
     assert len({model_url_text(v) for v in variants}) == 1
     features = URLFeatures().transform(variants)
     assert all((features[0] == row).all() for row in features)
+
+
+def test_brand_hints_use_actual_domain_not_credential_or_subdomain_bait():
+    assert brand_features("google.com.example")[0] == 0
+    assert brand_features("google.com.example")[1] == 1
+    assert brand_features("g00gle.com")[2] == 1
+    values = URLFeatures().transform(
+        [
+            "https://google.com@evil.example/",
+            "https://google.com/forms",
+            "https://www.google.com/",
+        ]
+    )
+    known = FEATURE_NAMES.index("known_service_root")
+    home = FEATURE_NAMES.index("known_service_homepage")
+    assert values[0, known] == 0
+    assert values[1, known] == 1 and values[1, home] == 0
+    assert values[2, home] == 1
+
+
+def test_categories_describe_destination_not_embedded_query_url():
+    values = URLCategories().transform(
+        ["https://example.com/login.php?next=https://other.org/x.zip"]
+    )
+    assert values.tolist() == [["com", "php"]]
 
 
 @pytest.mark.parametrize(

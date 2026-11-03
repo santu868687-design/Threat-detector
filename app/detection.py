@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import joblib
 import numpy as np
-from .features import normalize_url, FEATURE_SCHEMA_VERSION
+from .features import normalize_url, FEATURE_SCHEMA_VERSION, brand_features
 
 
 class DetectionUnavailable(Exception):
@@ -265,6 +265,15 @@ def url_flags(value, patterns):
     p = urlsplit(value)
     host = p.hostname or ""
     flags = []
+    _, bait, lookalike = brand_features(host)
+    if bait:
+        flags.append(
+            "The hostname contains a service-name token outside its curated reference domain; check the actual destination."
+        )
+    if lookalike:
+        flags.append(
+            "The hostname has a digit-substituted spelling resembling a known service name."
+        )
     if p.scheme == "http":
         flags.append(
             "The URL uses HTTP. Traffic encryption is not indicated by this URL."
@@ -355,10 +364,11 @@ def explain_components(model, value):
         "HistGradientBoostingClassifier": "Gradient boosting",
         "CalibratedClassifierCV": "Calibrated linear SVM",
         "ComplementNB": "Complement Naive Bayes",
+        "OnlineURLClassifier": "Streaming URL classifier",
     }
     for component, weight in zip(model.models, model.weights):
         output = float(component.predict_proba([value])[0, 1])
-        classifier = getattr(component, "named_steps", {}).get("classifier")
+        classifier = getattr(component, "named_steps", {}).get("classifier", component)
         name = type(classifier).__name__
         result.append(
             {

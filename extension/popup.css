@@ -310,3 +310,56 @@ footer {
 [hidden] {
   display: none !important;
 }
+
+.manual-form {
+  padding: 14px;
+  border: 1px solid #e0e8d9;
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 18px;
+}
+.manual-form label {
+  margin-top: 0;
+}
+.manual-form button {
+  margin-top: 10px;
+}
+.section-label {
+  font-size: 8px;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.analyzed-url {
+  font-size: 9px;
+  overflow-wrap: anywhere;
+  background: #f4f7f0;
+  padding: 7px;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+.recent-record {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  color: #69815b;
+  border: 1px solid #e2e9da;
+  padding: 8px 10px;
+  margin-top: 7px;
+  font-size: 9px;
+  font-weight: 400;
+}
+.recent-record strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.recent-record small {
+  font-size: 8px;
+  margin-top: 2px;
+}
+.recent-record:hover {
+  background: #eef4e8;
+}

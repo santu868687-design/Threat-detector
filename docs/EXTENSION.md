@@ -64,3 +64,14 @@ remain a required check unless a later handoff records successful completion.
 8. Pause, add an exception, then test both automatic and manual scan behavior.
 9. Navigate away while a scan is pending; confirm the old warning is not shown.
 10. Repeat in both Chrome and Edge; record actual browser versions.
+
+## Version 1.1 popup additions
+
+Paste a link into Check a link before opening it to analyze it through the local
+API. This does not visit the target, inject a warning into an unrelated tab, or
+change that tab's badge. Current-tab scanning remains a separate action.
+Recent URL scans fetch the paired account's history directly from Flask. Selecting
+one shows its saved result and model version; re-scan for current analysis.
+Account changes clear this popup state and reject late previous-account responses.
+Open dashboard uses the web session: sign into the paired account there to see
+its extension scans. Web login and extension pairing are separate identities.

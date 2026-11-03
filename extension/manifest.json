@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI PhishGuard — Local Protection",
   "description": "Investigate links with your local AI PhishGuard server, with explainable risk and after-navigation warnings.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "webNavigation", "scripting", "alarms"],
   "host_permissions": ["http://*/*", "https://*/*"],

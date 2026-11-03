@@ -30,6 +30,7 @@ function environment() {
     policy_version: "1.0.0",
   };
   let offline = false;
+  let historyRows = [];
   const storage = (area) => ({
     async get(keys) {
       const s = stores[area];
@@ -123,6 +124,11 @@ function environment() {
           scanHook = null;
           await hook();
         }
+        if (url.includes("/api/history"))
+          return {
+            scans: structuredClone(historyRows),
+            total: historyRows.length,
+          };
         return url.endsWith("protection-profile")
           ? structuredClone(profile)
           : {
@@ -171,6 +177,9 @@ function environment() {
     },
     setOffline(v) {
       offline = v;
+    },
+    setHistory(rows) {
+      historyRows = rows;
     },
     setResult(v) {
       scanOverride = v;
@@ -340,4 +349,43 @@ test("model revision changing during API scan refreshes profile immediately", as
   assert.equal(result.revision, "rev2");
   assert.equal(e.stores.session.profile.revision, "rev2");
   assert.equal(e.stores.session["tab:1"].revision, "rev2");
+});
+
+test("pasted-link scan sends URL as local API data without opening or warning on the current page", async () => {
+  const e = environment();
+  const result = await e.call({
+    type: "SCAN_URL",
+    url: "https://different.example/verify",
+  });
+  assert.equal(result.status, "Safe");
+  const scan = e.requests.find((r) => r.url.endsWith("/api/scan"));
+  assert.equal(
+    JSON.parse(scan.options.body).input,
+    "https://different.example/verify",
+  );
+  assert.ok(
+    e.requests.every((r) => r.url.startsWith("http://127.0.0.1:5000/")),
+  );
+  assert.equal(e.scripts.length, 0);
+  assert.equal(e.stores.session["tab:1"], undefined);
+});
+test("recent history is fetched under the paired token with a URL-only filter", async () => {
+  const e = environment();
+  e.setHistory([{ id: 7, input: "https://example.com", kind: "url" }]);
+  const result = await e.call({ type: "GET_HISTORY" });
+  assert.equal(result.scans[0].id, 7);
+  const call = e.requests.find((r) => r.url.includes("/api/history"));
+  assert.ok(call.url.endsWith("/api/history?kind=url"));
+  assert.equal(
+    call.options.headers.Authorization,
+    "Bearer test-token-long-enough-for-fixture-123",
+  );
+});
+test("history response cannot cross an account disconnect", async () => {
+  const e = environment();
+  e.setHistory([{ id: 7, input: "previous-account.example" }]);
+  e.setScanHook(() => e.call({ type: "DISCONNECT" }));
+  const result = await e.call({ type: "GET_HISTORY" });
+  assert.match(result.error, /Account changed/);
+  assert.equal(result.scans, undefined);
 });

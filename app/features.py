@@ -4,12 +4,42 @@ import ipaddress
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-FEATURE_SCHEMA_VERSION = "url-lexical-v2"
+FEATURE_SCHEMA_VERSION = "url-lexical-v3"
+
+# Identity hints are model inputs, never an allowlist or direct score override.
+SERVICE_ROOTS = frozenset(
+    {
+        "google.com",
+        "google.co.in",
+        "google.co.uk",
+        "github.com",
+        "wikipedia.org",
+        "python.org",
+        "microsoft.com",
+        "apple.com",
+        "amazon.com",
+        "amazon.in",
+        "paypal.com",
+        "facebook.com",
+        "instagram.com",
+        "netflix.com",
+        "mozilla.org",
+        "openai.com",
+        "whatsapp.com",
+        "youtube.com",
+        "linkedin.com",
+        "adobe.com",
+        "stackoverflow.com",
+    }
+)
+BRAND_WORDS = frozenset(root.split(".")[0] for root in SERVICE_ROOTS)
+CATEGORY_NAMES = ["tld", "file_extension"]
 
 FEATURE_NAMES = [
     "url_length",
@@ -36,7 +66,40 @@ FEATURE_NAMES = [
     "host_hyphens",
     "tld_length",
     "path_segments",
+    "host_entropy",
+    "host_digit_ratio",
+    "longest_host_label",
+    "known_service_root",
+    "known_service_homepage",
+    "brand_token_outside_reference_root",
+    "lookalike_brand_spelling",
+    "embedded_url",
 ]
+
+
+@lru_cache(maxsize=65536)
+def root_domain(host):
+    parts = host.lower().rstrip(".").split(".")
+    suffix = ".".join(parts[-2:])
+    return (
+        ".".join(parts[-3:])
+        if suffix in ("co.uk", "com.au", "co.in", "com.br", "co.jp", "org.uk")
+        else suffix
+    )
+
+
+@lru_cache(maxsize=65536)
+def brand_features(host):
+    root = root_domain(host)
+    known = int(root in SERVICE_ROOTS)
+    tokens = set(re.split(r"[^a-z0-9]+", host.lower()))
+    bait = int(bool(tokens & BRAND_WORDS) and not known)
+    name = root.split(".")[0]
+    normalized = name.translate(
+        str.maketrans({"0": "o", "1": "l", "3": "e", "5": "s", "7": "t"})
+    )
+    lookalike = int(name != normalized and normalized in BRAND_WORDS and not known)
+    return known, bait, lookalike
 
 
 def normalize_url(value):
@@ -91,6 +154,12 @@ def url_features(value):
     n = max(len(value), 1)
     entropy = -sum(c / n * math.log2(c / n) for c in counts.values())
     digits = sum(c.isdigit() for c in value)
+    host_counts = Counter(host)
+    host_n = max(len(host), 1)
+    host_entropy = -sum(
+        c / host_n * math.log2(c / host_n) for c in host_counts.values()
+    )
+    known, bait, lookalike = brand_features(host)
     return [
         len(value),
         len(host),
@@ -128,6 +197,14 @@ def url_features(value):
         host.count("-"),
         len(host.rsplit(".", 1)[-1]),
         len([s for s in p.path.split("/") if s]),
+        host_entropy,
+        sum(c.isdigit() for c in host) / host_n,
+        max((len(s) for s in host.split(".")), default=0),
+        known,
+        int(known and host == root_domain(host) and not p.path and not p.query),
+        bait,
+        lookalike,
+        int(bool(re.search(r"https?://|https?%3a", p.path + "?" + p.query, re.I))),
     ]
 
 
@@ -140,3 +217,22 @@ class URLFeatures(BaseEstimator, TransformerMixin):
 
     def get_feature_names_out(self, input_features=None):
         return np.asarray(FEATURE_NAMES, dtype=object)
+
+
+class URLCategories(BaseEstimator, TransformerMixin):
+    def fit(self, X, y=None):
+        return self
+
+    def transform(self, X):
+        result = []
+        for value in X:
+            p = urlsplit("https://" + model_url_text(value))
+            tld = (p.hostname or "").rsplit(".", 1)[-1].lower()
+            last = p.path.rsplit("/", 1)[-1]
+            suffix = last.rsplit(".", 1)[-1].lower() if "." in last else "none"
+            extension = suffix if re.fullmatch(r"[a-z0-9]{1,8}", suffix) else "other"
+            result.append([tld, extension])
+        return np.asarray(result, dtype=object)
+
+    def get_feature_names_out(self, input_features=None):
+        return np.asarray(CATEGORY_NAMES, dtype=object)

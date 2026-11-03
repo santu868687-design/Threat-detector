@@ -33,16 +33,24 @@ from sklearn.metrics import (
 from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import Pipeline, FeatureUnion
-from sklearn.preprocessing import StandardScaler, FunctionTransformer
+from sklearn.preprocessing import (
+    StandardScaler,
+    FunctionTransformer,
+    OneHotEncoder,
+    OrdinalEncoder,
+)
 
 from app.features import (
     URLFeatures,
+    URLCategories,
+    FEATURE_NAMES,
+    CATEGORY_NAMES,
     normalize_url,
     model_url_text,
     FEATURE_SCHEMA_VERSION,
 )
 from app.detection import validate_url
-from app.model_types import ProbabilityEnsemble
+from app.model_types import ProbabilityEnsemble, OnlineURLClassifier
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
@@ -107,6 +115,8 @@ def load_urls(maximum):
     )
     combined = hf + [uci[i] for i in subset]
     for row in combined:
+        if len(row["text"].strip()) > 4096:
+            continue
         try:
             value = validate_url(row["text"])
         except ValueError:
@@ -175,9 +185,9 @@ def load_messages():
     return X, y, groups, len(conflicts)
 
 
-def candidates(kind):
+def candidates(kind, url_mode="standard"):
     if kind == "url":
-        return {
+        result = {
             "url_logistic": Pipeline(
                 [
                     (
@@ -204,6 +214,22 @@ def candidates(kind):
                                         min_df=3,
                                         max_features=50000,
                                         sublinear_tf=True,
+                                    ),
+                                ),
+                                (
+                                    "categories",
+                                    Pipeline(
+                                        [
+                                            ("extract", URLCategories()),
+                                            (
+                                                "encode",
+                                                OneHotEncoder(
+                                                    handle_unknown="infrequent_if_exist",
+                                                    min_frequency=3,
+                                                    max_categories=256,
+                                                ),
+                                            ),
+                                        ]
                                     ),
                                 ),
                                 (
@@ -235,6 +261,7 @@ def candidates(kind):
                                 "chars": 2.0,
                                 "words": 1.0,
                                 "structure": 0.5,
+                                "categories": 1.0,
                             },
                         ),
                     ),
@@ -248,12 +275,41 @@ def candidates(kind):
             ),
             "url_gradient_boosting": Pipeline(
                 [
-                    ("features", URLFeatures()),
+                    (
+                        "features",
+                        FeatureUnion(
+                            [
+                                ("structure", URLFeatures()),
+                                (
+                                    "categories",
+                                    Pipeline(
+                                        [
+                                            ("extract", URLCategories()),
+                                            (
+                                                "encode",
+                                                OrdinalEncoder(
+                                                    handle_unknown="use_encoded_value",
+                                                    unknown_value=-1,
+                                                    max_categories=128,
+                                                ),
+                                            ),
+                                        ]
+                                    ),
+                                ),
+                            ]
+                        ),
+                    ),
                     (
                         "classifier",
                         HistGradientBoostingClassifier(
-                            max_iter=220,
-                            max_leaf_nodes=31,
+                            max_iter=300,
+                            max_leaf_nodes=63,
+                            categorical_features=list(
+                                range(
+                                    len(FEATURE_NAMES),
+                                    len(FEATURE_NAMES) + len(CATEGORY_NAMES),
+                                )
+                            ),
                             learning_rate=0.1,
                             l2_regularization=2,
                             random_state=SEED,
@@ -262,6 +318,13 @@ def candidates(kind):
                 ]
             ),
         }
+        if url_mode == "streaming":
+            del result["url_logistic"]
+            result["url_streaming_fine"] = OnlineURLClassifier(alpha=1e-6, verbose=True)
+            result["url_streaming_regularized"] = OnlineURLClassifier(
+                alpha=1e-5, verbose=True
+            )
+        return result
     features = lambda: FeatureUnion(
         [
             (
@@ -307,7 +370,7 @@ def candidates(kind):
     }
 
 
-def train(kind, maximum):
+def train(kind, maximum, url_mode="standard"):
     start = time.monotonic()
     X, y, groups, conflicts = load_urls(maximum) if kind == "url" else load_messages()
     dev, test = next(
@@ -323,7 +386,7 @@ def train(kind, maximum):
     tr, val = dev[tr0], dev[va0]
     print(kind, "split", len(tr), len(val), len(test), flush=True)
     scores, trained, validation_outputs = {}, {}, {}
-    for name, model in candidates(kind).items():
+    for name, model in candidates(kind, url_mode).items():
         print("Training", name, flush=True)
         model.fit(X[tr].tolist(), y[tr])
         prob = model.predict_proba(X[val].tolist())[:, 1]
@@ -368,6 +431,9 @@ def train(kind, maximum):
         "validation_candidates": scores,
         "test": result,
         "random_seed": SEED,
+        "training_mode": url_mode if kind == "url" else "text",
+        "hf_sample_limit": maximum if kind == "url" else None,
+        "reproduce_command": f"python -m ml.train --kind {kind} --max-urls {maximum} --url-mode {url_mode}",
         "splits": {"train": len(tr), "validation": len(val), "test": len(test)},
         "group_overlap": len(set(groups[tr]) & set(groups[test])),
         "conflicting_duplicates_removed": conflicts,
@@ -416,9 +482,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-urls", type=int, default=240000)
     parser.add_argument("--kind", choices=["url", "message", "both"], default="both")
+    parser.add_argument(
+        "--url-mode", choices=["standard", "streaming"], default="standard"
+    )
     args = parser.parse_args()
     for kind in ["url", "message"] if args.kind == "both" else [args.kind]:
-        train(kind, args.max_urls)
+        train(kind, args.max_urls, args.url_mode)
 
 
 if __name__ == "__main__":

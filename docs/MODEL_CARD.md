@@ -70,3 +70,15 @@ model output was obtained, without claiming those values are calibrated risk.
 
 Joblib artifacts must come only from this trusted training process. Checksums
 detect accidental mismatch, not the safety of arbitrary external pickle files.
+
+## Large-corpus URL mode and identity cues
+
+The active large-corpus experiment uses scikit-learn HashingVectorizer and feature
+hashing with incrementally fitted numeric scaling and SGD logistic loss. It processes
+small batches rather than building one huge sparse matrix. A categorical gradient
+boosting candidate and fixed-weight averages are selected on validation F1.
+
+Feature schema v3 adds TLD/file-extension categories, hostname statistics, embedded
+URLs, curated service-root/homepage hints and digit-substitution/brand-bait cues.
+These are learned inputs. The classifier remains responsible for every output;
+service identity is not evidence that hosted content or a path is harmless.

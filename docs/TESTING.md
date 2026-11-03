@@ -61,3 +61,8 @@ artifacts/dashboard-preview.jpg and artifacts/mobile-preview.jpg.
 
 An isolated extracted handoff ZIP passed offline model/API/history/analytics/assets
 checks with socket connections disabled. Rebuild and reverify after later changes.
+
+Latest checkpoint: 44 Python and 27 JavaScript tests passed (18 worker, 5 web-session,
+4 popup). Pasted-link and popup history requests, HTML escaping, account clearing
+and stale-response rejection have simulated-API coverage. This does not replace
+native Chrome/Edge integration testing, which remains blocked as described above.

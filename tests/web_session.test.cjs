@@ -59,7 +59,7 @@ async function environment() {
   };
   vm.runInNewContext(
     fs.readFileSync("app/static/app.js", "utf8") +
-      "\nglobalThis.testing={state,api,showLogin};",
+      "\nglobalThis.testing={state,api,showLogin,resultHTML};",
     context,
   );
   await new Promise((resolve) => setImmediate(resolve));
@@ -158,4 +158,25 @@ test("login refreshes CSRF after cross-tab anonymous cookie replacement", async 
   await e.element("auth-form").events.submit({ preventDefault() {} });
   assert.equal(supplied, "replacement-cookie-token");
   assert.equal(e.element("auth-error").textContent, "Expected test rejection");
+});
+test("web risk display does not round a Suspicious result up to Dangerous", async () => {
+  const e = await environment();
+  const html = e.resultHTML({
+    id: 1,
+    kind: "url",
+    input: "https://example.com",
+    score: 69.99,
+    status: "Suspicious",
+    flags: [],
+    model_signals: [],
+    summary: "Review",
+    score_meaning: "Index",
+    thresholds: { suspicious: 30, dangerous: 70 },
+    limitations: "test",
+    model_version: "test",
+    policy_version: "test",
+    created_at: "2026-11-03T18:00:00Z",
+  });
+  assert.match(html, /<strong>69\.99<\/strong>/);
+  assert.ok(!html.includes("<strong>70.0"));
 });

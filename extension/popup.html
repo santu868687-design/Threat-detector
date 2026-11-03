@@ -1,5 +1,90 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI PhishGuard</title><link rel="stylesheet" href="popup.css"><script src="popup.js" defer></script></head><body>
-<header><div class="shield">✓</div><div><h1>phishguard <sup>AI</sup></h1><small>YOUR LOCAL BROWSER WATCH</small></div><span id="connection" class="chip">Checking</span></header>
-<main><section id="pairing"><h2>Connect your workspace.</h2><p>Generate a pairing token in the web dashboard under Browser extension, using this ID:</p><code id="extension-id"></code><form id="pair-form"><label for="backend">Local backend</label><input id="backend" value="http://127.0.0.1:5000" required><label for="token">Pairing token</label><input id="token" type="password" placeholder="Paste your private token" required><button id="connect" type="submit">Connect to my account ↗</button></form></section>
-<section id="protection" hidden><div class="toggle-row"><div><strong>Live protection</strong><small>Scan after navigation</small></div><label class="switch" for="enabled"><input id="enabled" type="checkbox"><span></span></label></div><div id="current-url" class="current-url"></div><button id="scan">Scan current website ↗</button><div id="result" aria-live="polite"></div><details><summary>Site exceptions</summary><p>Exact hostnames, one per line. Manual scans still work.</p><textarea id="allowlist" rows="3" placeholder="example.com"></textarea><button id="save-exceptions" class="secondary">Save exceptions</button></details><div class="sync"><span id="sync-status">Checking protection version…</span><small id="version"></small></div><div class="links"><button id="history" class="link">Open private history ↗</button><button id="disconnect" class="link muted">Disconnect</button></div></section>
-<p id="error" role="alert"></p><p id="notice" role="status"></p></main><footer>Local server required · Model estimates are not guarantees.</footer></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI PhishGuard</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="shield">✓</div>
+      <div>
+        <h1>phishguard <sup>AI</sup></h1>
+        <small>YOUR LOCAL BROWSER WATCH</small>
+      </div>
+      <span id="connection" class="chip">Checking</span>
+    </header>
+    <main>
+      <section id="pairing">
+        <h2>Connect your workspace.</h2>
+        <p>
+          Generate a pairing token in the web dashboard under Browser extension,
+          using this ID:
+        </p>
+        <code id="extension-id"></code>
+        <form id="pair-form">
+          <label for="backend">Local backend</label
+          ><input id="backend" value="http://127.0.0.1:5000" required /><label
+            for="token"
+            >Pairing token</label
+          ><input
+            id="token"
+            type="password"
+            placeholder="Paste your private token"
+            required
+          /><button id="connect" type="submit">Connect to my account ↗</button>
+        </form>
+      </section>
+      <section id="protection" hidden>
+        <div class="toggle-row">
+          <div>
+            <strong>Live protection</strong><small>Scan after navigation</small>
+          </div>
+          <label class="switch" for="enabled"
+            ><input id="enabled" type="checkbox" /><span></span
+          ></label>
+        </div>
+        <form id="manual-form" class="manual-form">
+          <label for="manual-url">Check a link before opening it</label
+          ><input
+            id="manual-url"
+            placeholder="https://example.com"
+            maxlength="4096"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          /><button id="scan-url" type="submit">Analyze pasted link ↗</button>
+        </form>
+        <small class="section-label">CURRENT WEBSITE</small>
+        <div id="current-url" class="current-url"></div>
+        <button id="scan">Scan current website ↗</button>
+        <div id="result" aria-live="polite"></div>
+        <details id="recent-history">
+          <summary>Recent URL scans</summary>
+          <div id="recent-list"></div>
+        </details>
+        <details>
+          <summary>Site exceptions</summary>
+          <p>Exact hostnames, one per line. Manual scans still work.</p>
+          <textarea id="allowlist" rows="3" placeholder="example.com"></textarea
+          ><button id="save-exceptions" class="secondary">
+            Save exceptions
+          </button>
+        </details>
+        <div class="sync">
+          <span id="sync-status">Checking protection version…</span
+          ><small id="version"></small>
+        </div>
+        <div class="links">
+          <button id="history" class="link">Open dashboard ↗</button
+          ><button id="disconnect" class="link muted">Disconnect</button>
+        </div>
+      </section>
+      <p id="error" role="alert"></p>
+      <p id="notice" role="status"></p>
+    </main>
+    <footer>Local server required · Model estimates are not guarantees.</footer>
+  </body>
+</html>

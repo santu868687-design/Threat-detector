@@ -445,6 +445,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await clearCached();
       return { ok: true };
     }
+    if (message.type === "SCAN_URL" || message.type === "GET_HISTORY") {
+      const generation = userGeneration;
+      const config = await settings();
+      if (!config.token)
+        throw new Error("Pair the extension with your account first.");
+      const profile = await sync(config);
+      let result;
+      if (message.type === "SCAN_URL") {
+        if (
+          typeof message.url !== "string" ||
+          !message.url.trim() ||
+          message.url.length > 4096
+        )
+          throw new Error("Enter a URL of 1–4096 characters.");
+        result = await request("/api/scan", config, {
+          method: "POST",
+          body: JSON.stringify({
+            kind: "url",
+            input: message.url.trim(),
+            request_id: crypto.randomUUID(),
+          }),
+        });
+        if (result.revision !== profile.revision) await sync(config, true);
+      } else result = await request("/api/history?kind=url", config);
+      const latest = await settings();
+      if (
+        generation !== userGeneration ||
+        latest.token !== config.token ||
+        latest.backend !== config.backend
+      )
+        throw new Error("Account changed while the request was running.");
+      return result;
+    }
     if (message.type === "SCAN") {
       const [tab] = await chrome.tabs.query({
         active: true,
