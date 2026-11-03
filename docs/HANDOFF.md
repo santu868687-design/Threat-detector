@@ -74,7 +74,8 @@ See artifacts/bundle-verification.json for the latest archive hash/result.
 Accounts, tokens, database, raw datasets, venv and browser profiles are excluded.
 The prior working bundle is artifacts/AI-PhishGuard-v3-baseline.zip.
 
-Main baseline: 1b63f1b (initial 505a351). The final research/default-model checkpoint
+Main baseline: 1b63f1b (initial 505a351). Implementation checkpoint: eb67594.
+The final research/default-model checkpoint
 is saved locally on main; use git status and git log -1 for its commit. No remote publishing occurred.
 Versioned report files document accepted and rejected experiments. Model binaries
 are ignored in Git and retained locally; the handoff ZIP includes active binaries.
@@ -93,8 +94,9 @@ instance/stop-awake to release it. No power-plan changes. Disposable QA credenti
 remain only in ignored instance/visual-*.json and must never be packaged.
 
 The heartbeat phishguard-overnight-build-and-usage-guard is active. Last account
-usage: 76% primary, 20% weekly around 01:31 IST. Check every 10 minutes, every
-3 minutes after 80%. At 95%, stop new work, finish/checkpoint docs, pause the
+usage: 81% primary, 21% weekly around 01:37 IST. The guard was switched and verified
+ACTIVE at three-minute intervals after crossing 80%. At 95%, stop new work,
+finish/checkpoint docs, pause the
 heartbeat, release awake, and request shutdown.exe /s /t 0 without /f. A nonzero
 Windows timeout implies forced closure. Do not discard unsaved applications;
 report any policy block. No shutdown has been issued before the threshold.
