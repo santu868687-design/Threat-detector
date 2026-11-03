@@ -22,10 +22,14 @@ From PowerShell in `D:\threat detecter`:
 ```
 
 Open http://127.0.0.1:5000 and create your own local account. No default password
-or external account is required. Models must be trained before scans can succeed.
+or external account is required. The handoff ZIP includes the active trained
+models; a source-only checkout needs the training steps below before scans work.
 If the terminal says the port is occupied, check whether the app is already running.
 
 ## Clean installation
+
+For the handoff ZIP, install the dependencies and run the app; no dataset download
+or retraining is required. The longer workflow below reproduces a source checkout.
 
 Python 3.14 is the interpreter used for this build. See the exact dependency
 snapshot in `requirements-lock.txt`. The runtime does not require Node.js; Node
@@ -37,7 +41,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m ml.download_data
 .\.venv\Scripts\python.exe -m ml.download_url_corpus
 .\.venv\Scripts\python.exe -m ml.download_smishing
-.\.venv\Scripts\python.exe -m ml.train --kind url --max-urls 0 --url-mode streaming
+.\.venv\Scripts\python.exe -m ml.download_popularity
+.\.venv\Scripts\python.exe -m ml.train --kind url --max-urls 0 --url-mode tfidf-streaming
 .\.venv\Scripts\python.exe -m ml.train --kind message
 .\.venv\Scripts\python.exe run.py
 ```
@@ -92,11 +97,14 @@ experimental scores as final performance.
 - [Extension](docs/EXTENSION.md), [synchronization](docs/SYNCHRONIZATION.md).
 - [Privacy](docs/PRIVACY.md), [testing](docs/TESTING.md), [maintenance](docs/MAINTENANCE.md).
 - [Demo](docs/DEMO.md), [handoff](docs/HANDOFF.md).
+- [Requirement verification](docs/ACCEPTANCE.md), [offline popularity context](docs/POPULARITY.md).
 
 ## Limits
 
 This is a local research/demo application, not a deployed security product. URL
-analysis does not fetch webpages, follow redirects, verify reputation or inspect
+analysis uses URL-derived features. The accepted TF-IDF model does not use domain
+popularity for prediction; the public reference only groups evaluation results.
+It does not fetch webpages, follow redirects, check live reputation or inspect
 downloads. Historical dataset metrics do not guarantee performance on new threats.
 The message model is evaluated on English SMS spam/smishing, not every scam category. A Safe
 result means low detected risk, not proof of legitimacy. Warnings appear after

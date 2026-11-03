@@ -1,6 +1,6 @@
 # Measured model evaluation
 
-Generated 2026-11-03T18:57:40.686541+00:00 from current model pointers.
+Generated 2026-11-03T19:59:39.055196+00:00 from current model pointers.
 
 These are internal historical-corpus results. They are not a guarantee for
 future threats or a production security certification. See DATASETS.md and
@@ -8,7 +8,7 @@ MODEL_CARD.md for collection-bias findings, scope, split and scoring details.
 
 | Model | Accuracy | Precision | Recall | F1 | False-positive rate | Test rows |
 |---|---:|---:|---:|---:|---:|---:|
-| url | 91.18% | 91.01% | 87.77% | 89.36% | 6.33% | 133,689 |
+| url | 91.22% | 90.82% | 88.11% | 89.45% | 6.50% | 133,689 |
 | message | 98.71% | 98.77% | 94.12% | 96.39% | 0.26% | 931 |
 
 The 95%+ accuracy/precision/recall figures were aspirational, not promised.
@@ -17,21 +17,34 @@ these figures with the rejected formatting-biased experiment.
 
 ## Url model
 
-Selected: `ensemble_url_gradient_boosting_url_streaming_fine_0.5`; version `20261103T183952Z`.
-Dataset/representation: HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation; Transport/www neutral lexical features + structure.
+Selected: `ensemble_url_gradient_boosting_url_streaming_fine_0.5`; version `20261103T195827Z`.
+Dataset/representation: HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation; Transport/www neutral training-only sampled character TF-IDF + numeric/category structure; no popularity inputs.
 
 Train / validation / test: 609,155 / 153,701 / 133,689.
 Test negatives: 77,267; positives: 56,422.
 Raw binary cutoff: 0.500; display Dangerous boundary: 70.
-ROC AUC: 0.9600. Training/test group overlap: 0.
+ROC AUC: 0.9607. Training/test group overlap: 0.
 
 | Actual / predicted | Negative | Positive |
 |---|---:|---:|
-| Negative | 72373 (TN) | 4894 (FP) |
-| Positive | 6899 (FN) | 49523 (TP) |
+| Negative | 72242 (TN) | 5025 (FP) |
+| Positive | 6708 (FN) | 49714 (TP) |
 
 Candidate models/thresholds were compared on validation F1; the full
 candidate measurements are in `models/url-report.json`.
+
+Popularity is used only for diagnostic grouping, not as a model input.
+Reference: Majestic Million, Majestic, CC BY 3.0 Unported; downloaded 2026-11-03T19:08:25.984208+00:00.
+Snapshot SHA-256: `f2048bbf3f6a322af38f87d89db8333be708b47b3200e6b394fcb5a80ea1c865`.
+Contemporary metadata on historical labels has temporal/source-bias limitations.
+These internal diagnostic results are not a future-blind benchmark.
+
+| Reference subset | Rows | Accuracy | Precision | Recall | False-positive rate |
+|---|---:|---:|---:|---:|---:|
+| ranked | 62,662 | 93.64% | 72.91% | 82.27% | 4.64% |
+| unranked | 71,027 | 89.10% | 94.49% | 89.11% | 10.94% |
+
+Popularity never guarantees safety; compromised popular domains remain a limitation.
 
 ## Message model
 

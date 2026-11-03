@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-FEATURE_SCHEMA_VERSION = "url-lexical-v3"
+FEATURE_SCHEMA_VERSION = "url-context-v4"
 
 # Identity hints are model inputs, never an allowlist or direct score override.
 SERVICE_ROOTS = frozenset(
@@ -74,6 +74,8 @@ FEATURE_NAMES = [
     "brand_token_outside_reference_root",
     "lookalike_brand_spelling",
     "embedded_url",
+    "domain_ranked",
+    "domain_log_rank",
 ]
 
 
@@ -132,7 +134,7 @@ def model_url_text(value):
             + (p.path.rstrip("/") if p.path in ("", "/") else p.path)
             + ("?" + p.query if p.query else "")
         )
-    except (ValueError, UnicodeError):
+    except ValueError, UnicodeError:
         return value
 
 
@@ -209,14 +211,44 @@ def url_features(value):
 
 
 class URLFeatures(BaseEstimator, TransformerMixin):
+    def __init__(self, use_reputation=False):
+        self.use_reputation = use_reputation
+
     def fit(self, X, y=None):
+        if self.use_reputation:
+            from .popularity import load_snapshot
+
+            self.rankings_, self.reference_metadata_ = load_snapshot()
+        else:
+            self.rankings_ = {}
         return self
 
+    def domain_rank(self, value):
+        host = (urlsplit(normalize_url(value)).hostname or "").lower().rstrip(".")
+        rankings = getattr(self, "rankings_", {})
+        return rankings.get(host) or rankings.get(root_domain(host)) or 0
+
     def transform(self, X):
-        return np.asarray([url_features(x) for x in X], dtype=np.float64)
+        rows = []
+        for value in X:
+            rank = self.domain_rank(value)
+            rows.append(
+                url_features(value) + [int(rank > 0), math.log10(rank) if rank else 7.0]
+            )
+        return np.asarray(rows, dtype=np.float64)
 
     def get_feature_names_out(self, input_features=None):
         return np.asarray(FEATURE_NAMES, dtype=object)
+
+
+class LegacyV3URLFeatures(URLFeatures):
+    """Explicit adapter for our trusted 32-column v3 artifacts, never refitted."""
+
+    def transform(self, X):
+        return super().transform(X)[:, :32]
+
+    def get_feature_names_out(self, input_features=None):
+        return np.asarray(FEATURE_NAMES[:32], dtype=object)
 
 
 class URLCategories(BaseEstimator, TransformerMixin):

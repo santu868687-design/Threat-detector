@@ -6,6 +6,12 @@ The extension does not contain a second frozen classifier. It calls the same Fla
 scan service as the web dashboard. Compatible model, threshold and pattern updates
 therefore apply to every subsequent scan from either client.
 
+Models configured to use offline popularity embed that dictionary in the URL artifact. A new
+snapshot requires retraining/publishing a compatible model; its checksum/version
+then changes the profile revision. Merely downloading a new CSV does not mutate a
+running model or bypass validation. Models using the reference only for diagnostic
+grouping do not use its ranks during prediction. The extension needs no separate reference file.
+
 `GET /api/protection-profile` exposes API/app/policy versions, both model versions
 and checksums, score policy, minimum extension version and a content-derived
 revision. Patterns are read from `config/threat_patterns.json`; release metadata

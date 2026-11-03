@@ -1,5 +1,13 @@
 # Datasets and provenance
 
+The v4 URL experiment additionally uses the public Majestic Million offline
+popularity snapshot, attributed to Majestic under CC BY 3.0. See POPULARITY.md
+for caching, embedded inference, reproducibility and temporal-bias limitations.
+It provides context features, never safety labels. Exact source/date/hash is in
+data/sources.json and the URL model report.
+The accepted TF-IDF model uses it only for diagnostic subgroup reporting, not as
+a prediction input; the popularity-assisted experiment was not retained as default.
+
 Raw files remain in ignored `data/raw`. `data/sources.json` records download URLs,
 timestamps, SHA-256 archive/file checksums, and the pinned HF revision. Download
 tools do not visit dataset URLs or execute remote dataset Python code.

@@ -1,104 +1,121 @@
 # AI PhishGuard handoff
 
-Checkpoint: 04 November 2026 00:37 IST. Working local release 1.1.0; model quality and native extension
-verification remain open. Deadline: Thursday 5 November 2026. Workspace: D:\threat detecter.
+Checkpoint: 4 November 2026, about 01:35 IST. Local release 1.2.0.
+Deadline: Thursday 5 November. Workspace: D:\threat detecter.
+App: http://127.0.0.1:5000. Start it with start.cmd or README.md's command.
 
-## Current build
+## Delivered build
 
-Flask + SQLite + scikit-learn + vanilla HTML/CSS/JS + bundled Chart.js. Local-only,
-multiple users with private history/analytics, URL and English spam/smishing scans,
-CSV/TXT/pasted bulk URLs, CSV export, explainable warning signs and model voting.
-Chrome/Edge Manifest V3 popup now supports pasted-link scanning, current-tab scans,
-recent URL history, pairing/revocation, site exceptions and live warnings.
+Flask, SQLite, scikit-learn, vanilla HTML/CSS/JS and locally bundled Chart.js.
+Multi-user login, private scan history/analytics, URL and English SMS spam/smishing
+scans, pasted/CSV/TXT batches, CSV export, visible warning signs and model traces.
+The Chrome/Edge MV3 source supports current-tab and pasted-link scans, recent URL
+history, pairing/revocation, exceptions, pause, badges and after-navigation warnings.
+The extension uses the same backend models/patterns, with one-minute revision
+checks and cache invalidation. Unpacked extension code requires reload; backend
+feature changes require a matching schema and server restart.
 
-Backend models, patterns, score policy and source-build fingerprints are reflected
-in a versioned protection profile. The extension checks every minute, invalidates
-stale results and handles mid-scan revisions/account changes. No remote executable
-code is used for updates. Source/permission changes need an unpacked extension
-reload; backend feature changes need a matching schema and server restart.
+## Accepted models and limits
 
-## Measured models
+- URL 20261103T195827Z: structural gradient boosting + training-only sampled
+  character TF-IDF/SGD. Test accuracy 91.22%, precision 90.82%, recall 88.11%,
+  F1 89.45%, false-positive rate 6.50%. Domain-group train/validation/test:
+  609,155 / 153,701 / 133,689. Validation F1 0.93055 versus v3 baseline 0.92865.
+- Message 20261103T173731Z: calibrated SVM/NB ensemble. Accuracy 98.71%, precision
+  98.77%, recall 94.12%, F1 96.39%; 931 grouped held-out messages.
+- The 95% targets remain unmet. Results are internal historical-corpus research,
+  not a future-blind benchmark or a safety guarantee. Never quote the rejected
+  formatting-biased UCI-only 99% result as final performance.
+- example.com remains a false warning in the Suspicious band (34.09). Common
+  Google/GitHub/Microsoft roots are Safe in the inspected examples. These are
+  development examples, not independent accuracy evidence. No hard Safe overrides.
 
-- URL 20261103T183952Z: ensemble_url_gradient_boosting_url_streaming_fine_0.5. Accuracy 91.18%,
-  precision 91.01%, recall 87.77%, F1 89.36%.
-  Train/validation/test: 609,155/153,701/133,689; domain-group holdout.
-- Message 20261103T173731Z: accuracy 98.71%, precision 98.77%,
-  recall 94.12%, F1 96.39%; 931 grouped held-out messages.
-- The 95% targets are aspirational and currently unmet, particularly URL recall.
-  Rejected 99%+ formatting-biased UCI-only results must not be quoted as final.
-  Full data, validation selection and qualitative errors are documented in
-  EVALUATION.md, EXPERIMENTS.md, MODEL_CARD.md and QUALITATIVE_AUDIT.md.
-- example.com still produces an unexpected high score; ordinary Google/GitHub/
-  Microsoft roots improved through learned identity cues. No hard Safe override.
-
-The full URL model uses a bounded-memory hashing/SGD learner plus categorical
-boosting, selected/averaged on validation F1. URL schema is url-lexical-v3.
-The 8 GB machine successfully trained 609,155 rows without a giant TF-IDF matrix.
+The accepted URL model does NOT use Majestic ranks for prediction. The public
+reference only groups diagnostic audit results. The popularity-assisted version
+20261103T192738Z improved aggregate accuracy to 92.09% but reduced ranked-domain
+phishing recall from 81.92% to 68.20% and increased unranked false-positive rate
+from 10.79% to 18.23%; it was not retained as default. The subgroup-constrained blend
+selected zero popularity weight on validation, so its 193749Z result was rejected.
+The final TF-IDF model has ranked phishing recall 82.27% and unranked FPR 10.94%.
+See EVALUATION.md, MODEL_CARD.md, EXPERIMENTS.md and BASELINE_COMPARISON.json.
 
 ## Verification
 
-44 Python and 29 JavaScript tests passed (18 worker, 6 web-session, 5 popup).
-They cover user isolation, CSRF, per-user history/export/delete, bulk validation,
-model/policy reload, risk boundaries, account-generation races and popup escaping.
-The new risk display retains two decimals so 69.99 is not rounded up to 70.0.
+49 Python tests and 29 JavaScript tests passed; Ruff checks passed. Coverage
+includes authentication/CSRF/ownership/export/bulk, pointer/checksum/schema and
+policy reload, risk boundaries, version/revision races, frozen TF-IDF vocabulary,
+streaming/legacy serialization, account/navigation races and hostile rendering.
 
-Browser QA: sign-in, message scan, pasted batch, actual CSV upload, persisted history,
-charts/model reports, detail/voting trace, cross-tab logout and second-user empty
-history/scanner. Desktop and 390px overview reviewed; no horizontal page overflow
-and compact sign-out is accessible. Pasted-link/history popup behaviors have mocked
-Chrome API coverage, not native browser proof.
+Actual web QA includes login, URL/message scans, persisted history/charts/reports,
+CSV upload (3 saved, 1 invalid row), details/traces, cross-tab logout and second-user
+isolation. Final URL scan saved the accepted version and its correct limitations.
+Desktop 1440px and mobile 390px were reviewed; no page horizontal overflow at
+390px, with accessible sign-out. Current previews are artifacts/dashboard-preview.jpg,
+artifacts/mobile-preview.jpg and artifacts/model-performance-preview.jpg. Temporary
+viewport overrides were reset. Browser preview tab 1 is marked as a deliverable.
 
-Native Edge launch with --load-extension was rejected by automatic approval review
-as blocked by policy. Do not bypass it. Real Chrome/Edge installation, actual page
-warning/CSP behavior, SPA events and worker restart remain unverified. See EXTENSION.md.
+A compatible backend model pointer was also changed in the same running process;
+its revision changed and a real API scan used the new model without restart.
+Evidence is ignored instance/model-sync-verification.json. This verifies backend
+hot loading, not native extension alarms or warning injection.
 
-A clean offline handoff ZIP has passed isolated extraction/model/API/assets tests.
-Rebuild after changes with scripts/package_project.py and scripts/verify_bundle.py.
-It excludes accounts/tokens/database/raw data/venv/browser profiles. Active trusted
-models are included. Current archive is artifacts/AI-PhishGuard.zip.
+Automatic approval review rejected isolated Edge launch with --load-extension as
+blocked by policy. Do not bypass it. Native Chrome/Edge installation, real worker
+suspension/restart, SPA navigation, restricted pages and warning injection remain
+unverified. Complete EXTENSION.md's manual checklist before claiming validated
+native-browser support. Mocked Chrome APIs do not replace those checks.
 
-## Git and next work
+## Bundle and repository
 
-The initial working build is commit 505a351 on main. The current v3/full-data/popup
-checkpoint is being committed and merged to main; inspect git status and log.
-Next experiment: offline public domain-popularity as a learned feature to address
-ordinary-domain false positives. Majestic Million's official page states CC BY 3.0.
-No popularity reference is part of the current v3 model. An assisted benchmark must
-be labeled separately, preserve source/date/hash, evaluate ranked/unranked subsets,
-and explain that popularity is not safety. Never send private scanned URLs to a
-third-party service. Keep v3 available for rollback and do not misrepresent metrics.
+scripts/package_project.py builds artifacts/AI-PhishGuard.zip with the active models,
+source, docs, licenses and manifest. scripts/verify_bundle.py checks isolated
+extraction and actual model/API/assets behavior with socket connections disabled.
+See artifacts/bundle-verification.json for the latest archive hash/result.
+Accounts, tokens, database, raw datasets, venv and browser profiles are excluded.
+The prior working bundle is artifacts/AI-PhishGuard-v3-baseline.zip.
 
-## Runtime
+Main baseline: 1b63f1b (initial 505a351). The final research/default-model checkpoint
+is saved locally on main; use git status and git log -1 for its commit. No remote publishing occurred.
+Versioned report files document accepted and rejected experiments. Model binaries
+are ignored in Git and retained locally; the handoff ZIP includes active binaries.
 
-Local Flask http://127.0.0.1:5000, owned exec session 18868, PID 16624 at this
-checkpoint. instance/server-info.json records command/PID; verify before stopping.
-No training process remains; full-corpus log is instance/full-url-streaming.log.
-Keep-awake is scripts/keep_awake.py, PID in instance/awake.pid, 12-hour cap from
-22:15 IST on 3 November (roughly 10:15 IST on 4 November). No power-plan changes.
-Create instance/stop-awake to release it. Browser preview is in-app tab 1.
-Disposable QA credentials are only in ignored instance/visual-*.json; never package.
+## Runtime and overnight controls
 
-## Overnight controls
+Flask owned exec session 95245, PID 13796 at this checkpoint. Verify the listener
+command and instance/server-info.json before stopping; never kill all Python.
+No training job remains. Logs: instance/popularity-training.log, url-blend.log,
+url-tfidf-training.log, and baseline-comparison.log.
 
-ACTIVE heartbeat: phishguard-overnight-build-and-usage-guard, attached to this chat.
-Check get_usage_limits about every 10 minutes, then every 3 minutes after 80%.
-At 95% stop new work, finish writes/checkpoint/HANDOFF, pause the heartbeat, release
-keep-awake, and request shutdown.exe /s /t 0 without /f. Windows implies force-close
-with a nonzero timeout. Do not discard unsaved applications. Report any policy
-block instead of claiming shutdown. Last observed use: 38% primary, 14% weekly,
-at approximately 00:27 IST on 4 November; no 95% threshold observed.
-If all useful approved work is finished sooner, save handoff and stop continuation
-rather than manufacture work or shut down before the requested threshold.
+Keep-awake helper PID 10276, with instance/awake.pid and awake-status.json. Windows
+accepted system/display sleep prevention (active true, error 0), refreshed every
+20 seconds. It started around 01:16 IST on 4 November with a 12-hour cap. Create
+instance/stop-awake to release it. No power-plan changes. Disposable QA credentials
+remain only in ignored instance/visual-*.json and must never be packaged.
 
-## Commands
+The heartbeat phishguard-overnight-build-and-usage-guard is active. Last account
+usage: 76% primary, 20% weekly around 01:31 IST. Check every 10 minutes, every
+3 minutes after 80%. At 95%, stop new work, finish/checkpoint docs, pause the
+heartbeat, release awake, and request shutdown.exe /s /t 0 without /f. A nonzero
+Windows timeout implies forced closure. Do not discard unsaved applications;
+report any policy block. No shutdown has been issued before the threshold.
+After build completion the heartbeat continues usage/awake monitoring without
+manufacturing more coding work or spending usage merely to reach the threshold.
+
+## Next session
+
+1. Run the app and review the working dashboard with your own account.
+2. Complete native Chrome/Edge installation and end-to-end checks with the user.
+3. Discuss the unmet metric targets using actual reports and subgroup errors;
+   improving research results requires more representative independent data, not
+   fabricated claims or tuning against the same final test partition.
+4. Prepare any requested college report/slides from these maintained Markdown docs.
 
 ```powershell
-Set-Location -LiteralPath 'D:\threat detecter'
 .\.venv\Scripts\python.exe -m pytest -q
 node --test tests/*.test.cjs
+.\.venv\Scripts\ruff.exe check app ml scripts tests
 .\.venv\Scripts\python.exe scripts/write_evaluation.py
 .\.venv\Scripts\python.exe scripts/audit_examples.py
 .\.venv\Scripts\python.exe scripts/package_project.py
 .\.venv\Scripts\python.exe scripts/verify_bundle.py
-.\.venv\Scripts\python.exe run.py
 ```

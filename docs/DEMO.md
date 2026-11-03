@@ -35,5 +35,9 @@ confusion matrix. Describe independent domain/template splits and validation-onl
 selection. Mention the rejected formatting-biased URL experiment as an example of
 why a high headline number alone is inadequate.
 
-Explain limits: URL text only, historical data, English SMS spam coverage,
+Explain limits: URL-derived features, historical data, English SMS spam coverage,
 after-navigation warnings, server dependency, and no production security guarantee.
+
+Open the domain subgroup audit on Model performance. Contrast
+ranked and unranked subsets and explain why a popular domain is not automatically
+Safe. The accepted model uses the reference only for audit groups, not prediction.

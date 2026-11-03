@@ -167,6 +167,7 @@ class Detector:
             model, pointer = self.model(kind)
             if (
                 profile["models"][kind] is None
+                or profile["models"][kind]["version"] != pointer["version"]
                 or profile["models"][kind]["sha256"] != pointer["sha256"]
                 or profile["models"][kind]["model_threshold"] != pointer["threshold"]
             ):
@@ -204,7 +205,13 @@ class Detector:
             "model_signals": contributions,
             "model_components": components,
             "summary": summary(kind, status),
-            "limitations": "URL text only; no webpage/reputation checks."
+            "limitations": "URL features"
+            + (
+                " and frozen domain popularity"
+                if pointer.get("uses_offline_popularity", False)
+                else ""
+            )
+            + "; no webpage or live reputation checks."
             if kind == "url"
             else "English SMS spam/smishing model; broader scam coverage is not validated.",
             "score_meaning": "Model-derived risk index; not a calibrated probability or safety guarantee.",
@@ -254,7 +261,7 @@ def validate_url(value):
                 raise ValueError()
         if port is not None and not 1 <= port <= 65535:
             raise ValueError()
-    except (ValueError, UnicodeError):
+    except ValueError, UnicodeError:
         raise ValueError(
             "Enter a valid HTTP or HTTPS URL with a full hostname."
         ) from None
@@ -349,7 +356,7 @@ def explain_model(model, value):
             }
             for i in selected
         ]
-    except (AttributeError, ValueError):
+    except AttributeError, ValueError:
         return []
 
 
@@ -366,13 +373,15 @@ def explain_components(model, value):
         "ComplementNB": "Complement Naive Bayes",
         "OnlineURLClassifier": "Streaming URL classifier",
     }
-    for component, weight in zip(model.models, model.weights):
+    for index, (component, weight) in enumerate(zip(model.models, model.weights)):
         output = float(component.predict_proba([value])[0, 1])
         classifier = getattr(component, "named_steps", {}).get("classifier", component)
         name = type(classifier).__name__
         result.append(
             {
-                "name": names.get(name, name),
+                "name": getattr(model, "component_names_", [])[index]
+                if getattr(model, "component_names_", None)
+                else names.get(name, name),
                 "weight": weight / total,
                 "model_output": round(output, 6),
                 "weighted_output": round(output * weight / total, 6),

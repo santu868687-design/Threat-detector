@@ -60,3 +60,36 @@ Known errors are recorded in QUALITATIVE_AUDIT.md. The full model still flags
 example.com too strongly. The 95% targets remain unmet. A public offline popularity
 reference is the next experiment; its assisted results must be labeled separately
 from this URL-text/identity baseline and retain source-bias/temporal limitations.
+
+## Completed offline-popularity experiment
+
+URL model 20261103T192738Z uses the same full-corpus split and validation-selection
+procedure, with frozen Majestic Million rank features embedded in the model. Test
+accuracy is 92.09%, precision 91.75%, recall 89.29%, F1 90.50%, and false-positive
+rate 5.86%. The earlier example.com false positive is resolved in the inspected
+examples; these are development examples, not independent accuracy evidence.
+
+Ranked-domain phishing recall is only 68.20%, despite 95.23% overall accuracy in
+that imbalanced subset. Unranked-domain false-positive rate is 18.23%. These are
+material limits, not secondary footnotes. The 95% target remains unmet overall.
+Current popularity on older labels can encode temporal/source bias. Read the
+subgroup counts/confusion matrices in the versioned report and EVALUATION.md.
+No domain is given an unconditional Safe override.
+
+## Final default: training-only TF-IDF
+
+The subgroup-constrained blend of v3 and the rank-assisted model selected zero
+popularity weight on validation, so it was not retained. The follow-up TF-IDF run
+uses a frozen vocabulary/IDF fitted on 60,000 training URLs and incremental
+training on all 609,155 training rows. The selected structural/TF-IDF average
+has validation F1 0.93055 (v3 hashing average 0.92865).
+
+Accepted version 20261103T195827Z: test accuracy 91.22%, precision 90.82%, recall
+88.11%, F1 89.45%, false-positive rate 6.50%. Ranked-domain phishing recall is
+82.27%, and unranked-domain false-positive rate is 10.94%. These remain material
+limits. Popularity is only used to group the audit, not to predict a score.
+example.com is still incorrectly placed in the Suspicious review band (34.09),
+although it is no longer Dangerous. The metric targets remain unmet.
+
+All these experiments were inspected during development. Treat them as internal
+historical-corpus research, not external or future-blind validation.

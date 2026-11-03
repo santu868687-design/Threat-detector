@@ -1,0 +1,375 @@
+{
+  "kind": "url",
+  "version": "20261103T195827Z",
+  "selected_model": "ensemble_url_gradient_boosting_url_streaming_fine_0.5",
+  "artifact": "url-20261103T195827Z.joblib",
+  "sha256": "d57c70a68fbf0de11d2cb37dfff2fdbc01ca0bc058cb7b85f1ff4f31dd474f8b",
+  "validation_candidates": {
+    "url_gradient_boosting": {
+      "accuracy": 0.894997430075276,
+      "precision": 0.8935214785957504,
+      "recall": 0.8700159258723035,
+      "f1": 0.8816120537253435,
+      "roc_auc": 0.9676312594062585,
+      "false_positive_rate": 0.08461438479989603,
+      "confusion_matrix": [
+        [
+          77470,
+          7161
+        ],
+        [
+          8978,
+          60092
+        ]
+      ],
+      "threshold": 0.44999999999999996,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "url_streaming_fine": {
+      "accuracy": 0.9358039310089069,
+      "precision": 0.9289140042019851,
+      "recall": 0.9281743159113942,
+      "f1": 0.9285440127457726,
+      "roc_auc": 0.9865497811356494,
+      "false_positive_rate": 0.05796930202880741,
+      "confusion_matrix": [
+        [
+          79725,
+          4906
+        ],
+        [
+          4961,
+          64109
+        ]
+      ],
+      "threshold": 0.42499999999999993,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "url_streaming_regularized": {
+      "accuracy": 0.9347954795349412,
+      "precision": 0.9357400082649507,
+      "recall": 0.9179383234399884,
+      "f1": 0.9267536871647202,
+      "roc_auc": 0.986279947342479,
+      "false_positive_rate": 0.05144686935047441,
+      "confusion_matrix": [
+        [
+          80277,
+          4354
+        ],
+        [
+          5668,
+          63402
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_fine_0.25": {
+      "accuracy": 0.9369099745609983,
+      "precision": 0.9337404847829581,
+      "recall": 0.9252642246995801,
+      "f1": 0.9294830306952797,
+      "roc_auc": 0.9851448563655906,
+      "false_positive_rate": 0.05358556557289882,
+      "confusion_matrix": [
+        [
+          80096,
+          4535
+        ],
+        [
+          5162,
+          63908
+        ]
+      ],
+      "threshold": 0.475,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_fine_0.5": {
+      "accuracy": 0.9381396347453823,
+      "precision": 0.9390535161432995,
+      "recall": 0.9221948747647314,
+      "f1": 0.9305478451424397,
+      "roc_auc": 0.9841607624054195,
+      "false_positive_rate": 0.0488473490801243,
+      "confusion_matrix": [
+        [
+          80497,
+          4134
+        ],
+        [
+          5374,
+          63696
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_fine_0.75": {
+      "accuracy": 0.9204884808817119,
+      "precision": 0.9192837018571239,
+      "recall": 0.9022875343854061,
+      "f1": 0.910706326764721,
+      "roc_auc": 0.9801279620413723,
+      "false_positive_rate": 0.06465715872434451,
+      "confusion_matrix": [
+        [
+          79159,
+          5472
+        ],
+        [
+          6749,
+          62321
+        ]
+      ],
+      "threshold": 0.475,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_regularized_0.25": {
+      "accuracy": 0.9359991151651583,
+      "precision": 0.9326292417137765,
+      "recall": 0.9243521065585638,
+      "f1": 0.9284722272717357,
+      "roc_auc": 0.9864966859418257,
+      "false_positive_rate": 0.05449539766752136,
+      "confusion_matrix": [
+        [
+          80019,
+          4612
+        ],
+        [
+          5225,
+          63845
+        ]
+      ],
+      "threshold": 0.475,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_regularized_0.5": {
+      "accuracy": 0.9321539872870053,
+      "precision": 0.921739255508889,
+      "recall": 0.9277978862024033,
+      "f1": 0.9247586475605004,
+      "roc_auc": 0.9847323898201895,
+      "false_positive_rate": 0.06429086268624971,
+      "confusion_matrix": [
+        [
+          79190,
+          5441
+        ],
+        [
+          4987,
+          64083
+        ]
+      ],
+      "threshold": 0.44999999999999996,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_gradient_boosting_url_streaming_regularized_0.75": {
+      "accuracy": 0.9153616437108412,
+      "precision": 0.9095212354084182,
+      "recall": 0.901317503981468,
+      "f1": 0.9054007868118124,
+      "roc_auc": 0.9787750603516333,
+      "false_positive_rate": 0.07317649561035554,
+      "confusion_matrix": [
+        [
+          78438,
+          6193
+        ],
+        [
+          6816,
+          62254
+        ]
+      ],
+      "threshold": 0.44999999999999996,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_streaming_fine_url_streaming_regularized_0.25": {
+      "accuracy": 0.9361292379359926,
+      "precision": 0.9357927717223423,
+      "recall": 0.9210655856377588,
+      "f1": 0.9283707762690346,
+      "roc_auc": 0.9865719662895422,
+      "false_positive_rate": 0.051576845363991916,
+      "confusion_matrix": [
+        [
+          80266,
+          4365
+        ],
+        [
+          5452,
+          63618
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_streaming_fine_url_streaming_regularized_0.5": {
+      "accuracy": 0.9361162256589092,
+      "precision": 0.9297100503314332,
+      "recall": 0.9280005791226292,
+      "f1": 0.9288545281966192,
+      "roc_auc": 0.986667656824874,
+      "false_positive_rate": 0.05726034195507557,
+      "confusion_matrix": [
+        [
+          79785,
+          4846
+        ],
+        [
+          4973,
+          64097
+        ]
+      ],
+      "threshold": 0.44999999999999996,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_streaming_fine_url_streaming_regularized_0.75": {
+      "accuracy": 0.9361487563516178,
+      "precision": 0.932399299474606,
+      "recall": 0.9249746633849718,
+      "f1": 0.9286721418707755,
+      "roc_auc": 0.9867101624386764,
+      "false_positive_rate": 0.05473171769209864,
+      "confusion_matrix": [
+        [
+          79999,
+          4632
+        ],
+        [
+          5182,
+          63888
+        ]
+      ],
+      "threshold": 0.475,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    }
+  },
+  "test": {
+    "accuracy": 0.9122366088459035,
+    "precision": 0.9082007343941249,
+    "recall": 0.8811102052390911,
+    "f1": 0.8944503917740935,
+    "roc_auc": 0.9606525441386913,
+    "false_positive_rate": 0.06503423194895622,
+    "confusion_matrix": [
+      [
+        72242,
+        5025
+      ],
+      [
+        6708,
+        49714
+      ]
+    ],
+    "threshold": 0.4999999999999999,
+    "samples": 133689,
+    "positive_samples": 56422,
+    "negative_samples": 77267
+  },
+  "random_seed": 42,
+  "training_mode": "tfidf-streaming",
+  "hf_sample_limit": 0,
+  "reproduce_command": "python -m ml.train --kind url --max-urls 0 --url-mode tfidf-streaming",
+  "splits": {
+    "train": 609155,
+    "validation": 153701,
+    "test": 133689
+  },
+  "group_overlap": 0,
+  "conflicting_duplicates_removed": 94,
+  "unique_records_used": 896545,
+  "training_seconds": 1164.65,
+  "dataset": "HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation",
+  "representation": "Transport/www neutral training-only sampled character TF-IDF + numeric/category structure; no popularity inputs",
+  "limitations": [
+    "URL hostname-group split uses offline suffix approximation, not full public suffix list.",
+    "Static historical corpus; no external or future-domain evaluation.",
+    "Message labels measure SMS spam/smishing, not all scam or phishing categories.",
+    "Contemporary popularity metadata on historical labels can introduce temporal and collection bias; not a future-blind evaluation. Popular domains can host phishing."
+  ],
+  "feature_schema": "url-context-v4",
+  "diagnostic_popularity_reference": {
+    "source": "https://majestic.com/reports/majestic-million",
+    "download_url": "https://downloads.majestic.com/majestic_million.csv",
+    "license": "CC BY 3.0 Unported",
+    "attribution": "Majestic Million, Majestic",
+    "downloaded_at": "2026-11-03T19:08:25.984208+00:00",
+    "last_modified": "Tue, 03 Nov 2026 06:00:21 GMT",
+    "sha256": "f2048bbf3f6a322af38f87d89db8333be708b47b3200e6b394fcb5a80ea1c865",
+    "rows": 1000000,
+    "file": "majestic_million.csv",
+    "meaning": "Public link-popularity context; not a benign-domain or malicious-domain label."
+  },
+  "popularity_test_subsets": {
+    "ranked": {
+      "accuracy": 0.9363569627525454,
+      "precision": 0.7291264219789655,
+      "recall": 0.822717364979414,
+      "f1": 0.7730996813837051,
+      "roc_auc": 0.8940594758099878,
+      "false_positive_rate": 0.04639364752591721,
+      "confusion_matrix": [
+        [
+          51880,
+          2524
+        ],
+        [
+          1464,
+          6794
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 62662,
+      "positive_samples": 8258,
+      "negative_samples": 54404
+    },
+    "unranked": {
+      "accuracy": 0.8909569600292846,
+      "precision": 0.9449373637744656,
+      "recall": 0.8911219998339008,
+      "f1": 0.9172410108457552,
+      "roc_auc": 0.9570752963757214,
+      "false_positive_rate": 0.10939071862835148,
+      "confusion_matrix": [
+        [
+          20362,
+          2501
+        ],
+        [
+          5244,
+          42920
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 71027,
+      "positive_samples": 48164,
+      "negative_samples": 22863
+    }
+  }
+}

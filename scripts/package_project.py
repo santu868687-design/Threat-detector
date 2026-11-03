@@ -33,7 +33,15 @@ def main():
         and (
             p.suffix == ".md"
             or p.name.startswith("requirements")
-            or p.name in (".gitignore", "run.py", "pytest.ini", "start.cmd")
+            or p.name
+            in (
+                ".gitignore",
+                ".gitattributes",
+                "run.py",
+                "pytest.ini",
+                "ruff.toml",
+                "start.cmd",
+            )
         )
     ]
     allowed.append(ROOT / "data" / "sources.json")

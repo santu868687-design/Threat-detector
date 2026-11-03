@@ -1,7 +1,8 @@
 """Train candidate models; select model and threshold on validation, test once.
 
 Run: python -m ml.train [--max-urls 120000]
-All model inputs are computed from raw strings, never dataset-provided features.
+URL inputs use raw strings plus a frozen public domain-popularity snapshot;
+dataset-provided webpage features are never used.
 """
 
 import argparse
@@ -45,7 +46,6 @@ from app.features import (
     URLCategories,
     FEATURE_NAMES,
     CATEGORY_NAMES,
-    normalize_url,
     model_url_text,
     FEATURE_SCHEMA_VERSION,
 )
@@ -236,7 +236,13 @@ def candidates(kind, url_mode="standard"):
                                     "structure",
                                     Pipeline(
                                         [
-                                            ("extract", URLFeatures()),
+                                            (
+                                                "extract",
+                                                URLFeatures(
+                                                    use_reputation=url_mode
+                                                    != "tfidf-streaming"
+                                                ),
+                                            ),
                                             (
                                                 "log",
                                                 FunctionTransformer(
@@ -279,7 +285,12 @@ def candidates(kind, url_mode="standard"):
                         "features",
                         FeatureUnion(
                             [
-                                ("structure", URLFeatures()),
+                                (
+                                    "structure",
+                                    URLFeatures(
+                                        use_reputation=url_mode != "tfidf-streaming"
+                                    ),
+                                ),
                                 (
                                     "categories",
                                     Pipeline(
@@ -318,33 +329,47 @@ def candidates(kind, url_mode="standard"):
                 ]
             ),
         }
-        if url_mode == "streaming":
+        if url_mode in ("streaming", "tfidf-streaming"):
             del result["url_logistic"]
-            result["url_streaming_fine"] = OnlineURLClassifier(alpha=1e-6, verbose=True)
+            result["url_streaming_fine"] = OnlineURLClassifier(
+                alpha=1e-6,
+                verbose=True,
+                use_reputation=url_mode != "tfidf-streaming",
+                text_mode="tfidf" if url_mode == "tfidf-streaming" else "hashing",
+            )
             result["url_streaming_regularized"] = OnlineURLClassifier(
-                alpha=1e-5, verbose=True
+                alpha=1e-5,
+                verbose=True,
+                use_reputation=url_mode != "tfidf-streaming",
+                text_mode="tfidf" if url_mode == "tfidf-streaming" else "hashing",
             )
         return result
-    features = lambda: FeatureUnion(
-        [
-            (
-                "words",
-                TfidfVectorizer(
-                    ngram_range=(1, 2), min_df=2, sublinear_tf=True, max_features=30000
+
+    def features():
+        return FeatureUnion(
+            [
+                (
+                    "words",
+                    TfidfVectorizer(
+                        ngram_range=(1, 2),
+                        min_df=2,
+                        sublinear_tf=True,
+                        max_features=30000,
+                    ),
                 ),
-            ),
-            (
-                "chars",
-                TfidfVectorizer(
-                    analyzer="char",
-                    ngram_range=(3, 5),
-                    min_df=2,
-                    sublinear_tf=True,
-                    max_features=30000,
+                (
+                    "chars",
+                    TfidfVectorizer(
+                        analyzer="char",
+                        ngram_range=(3, 5),
+                        min_df=2,
+                        sublinear_tf=True,
+                        max_features=30000,
+                    ),
                 ),
-            ),
-        ]
-    )
+            ]
+        )
+
     return {
         "message_logistic": Pipeline(
             [
@@ -416,7 +441,8 @@ def train(kind, maximum, url_mode="standard"):
                 )
     winner = max(scores, key=lambda k: scores[k]["f1"])
     model, threshold = trained[winner], scores[winner]["threshold"]
-    result = metrics(y[test], model.predict_proba(X[test].tolist())[:, 1], threshold)
+    test_prob = model.predict_proba(X[test].tolist())[:, 1]
+    result = metrics(y[test], test_prob, threshold)
     version = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = ROOT / "models"
     out.mkdir(exist_ok=True)
@@ -442,7 +468,7 @@ def train(kind, maximum, url_mode="standard"):
         "dataset": "HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation"
         if kind == "url"
         else "UCI SMS Spam + Mendeley SMS phishing v1; positive = spam or smishing",
-        "representation": "Transport/www neutral lexical features + structure"
+        "representation": "Transport/www neutral lexical features + structure + frozen public domain popularity"
         if kind == "url"
         else "Word and character TF-IDF",
         "limitations": [
@@ -454,6 +480,24 @@ def train(kind, maximum, url_mode="standard"):
     report["feature_schema"] = (
         FEATURE_SCHEMA_VERSION if kind == "url" else "message-tfidf-v1"
     )
+    if kind == "url":
+        context = URLFeatures(use_reputation=True).fit([])
+        if url_mode == "tfidf-streaming":
+            report["diagnostic_popularity_reference"] = context.reference_metadata_
+            report["representation"] = (
+                "Transport/www neutral training-only sampled character TF-IDF + numeric/category structure; no popularity inputs"
+            )
+        else:
+            report["offline_popularity"] = context.reference_metadata_
+        ranked = np.asarray([context.domain_rank(value) > 0 for value in X[test]])
+        report["popularity_test_subsets"] = {
+            name: metrics(y[test][mask], test_prob[mask], threshold)
+            for name, mask in (("ranked", ranked), ("unranked", ~ranked))
+            if len(np.unique(y[test][mask])) == 2
+        }
+        report["limitations"].append(
+            "Contemporary popularity metadata on historical labels can introduce temporal and collection bias; not a future-blind evaluation. Popular domains can host phishing."
+        )
     report_name = f"{kind}-{version}-report.json"
     (out / report_name).write_text(json.dumps(report, indent=2), encoding="utf-8")
     latest_report = out / f"{kind}-report.tmp"
@@ -470,6 +514,8 @@ def train(kind, maximum, url_mode="standard"):
                 "threshold": threshold,
                 "feature_schema": report["feature_schema"],
                 "report": report_name,
+                "uses_offline_popularity": kind == "url"
+                and url_mode != "tfidf-streaming",
             }
         ),
         encoding="utf-8",
@@ -483,7 +529,9 @@ def main():
     parser.add_argument("--max-urls", type=int, default=240000)
     parser.add_argument("--kind", choices=["url", "message", "both"], default="both")
     parser.add_argument(
-        "--url-mode", choices=["standard", "streaming"], default="standard"
+        "--url-mode",
+        choices=["standard", "streaming", "tfidf-streaming"],
+        default="standard",
     )
     args = parser.parse_args()
     for kind in ["url", "message"] if args.kind == "both" else [args.kind]:

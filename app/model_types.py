@@ -2,12 +2,44 @@
 
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.feature_extraction.text import HashingVectorizer
+from sklearn.feature_extraction.text import HashingVectorizer, TfidfVectorizer
 from sklearn.feature_extraction import FeatureHasher
 from sklearn.linear_model import SGDClassifier
 from sklearn.preprocessing import StandardScaler
 from scipy import sparse
 from .features import URLFeatures, URLCategories, model_url_text
+
+
+def adapt_trusted_v3_model(model):
+    """Preserve the exact v3 feature layout in a mixed-version local ensemble.
+
+    Call only after verifying our own v3 artifact/schema/hash. No fitting occurs.
+    """
+    from .features import LegacyV3URLFeatures
+
+    visited = set()
+
+    def visit(value):
+        if id(value) in visited:
+            return
+        visited.add(id(value))
+        if type(value) is URLFeatures:
+            if hasattr(value, "use_reputation"):
+                raise ValueError("Expected an original v3 feature transformer")
+            value.__class__ = LegacyV3URLFeatures
+            value.use_reputation = False
+            return
+        for child in getattr(value, "models", []):
+            visit(child)
+        for _, child in getattr(value, "steps", []):
+            visit(child)
+        for _, child in getattr(value, "transformer_list", []):
+            visit(child)
+        if hasattr(value, "extractor_"):
+            visit(value.extractor_)
+
+    visit(model)
+    return model
 
 
 class ProbabilityEnsemble(ClassifierMixin, BaseEstimator):
@@ -40,6 +72,9 @@ class OnlineURLClassifier(ClassifierMixin, BaseEstimator):
         category_weight=0.5,
         numeric_weight=0.35,
         verbose=False,
+        use_reputation=False,
+        text_mode="hashing",
+        tfidf_fit_limit=60000,
     ):
         self.n_features = n_features
         self.alpha = alpha
@@ -50,6 +85,9 @@ class OnlineURLClassifier(ClassifierMixin, BaseEstimator):
         self.category_weight = category_weight
         self.numeric_weight = numeric_weight
         self.verbose = verbose
+        self.use_reputation = use_reputation
+        self.text_mode = text_mode
+        self.tfidf_fit_limit = tfidf_fit_limit
 
     def _numeric(self, X):
         return np.log1p(self.extractor_.transform(X)).astype(np.float32)
@@ -74,7 +112,9 @@ class OnlineURLClassifier(ClassifierMixin, BaseEstimator):
     def fit(self, X, y):
         values = np.asarray(X, dtype=object)
         labels = np.asarray(y, dtype=np.int64)
-        self.extractor_ = URLFeatures()
+        self.extractor_ = URLFeatures(use_reputation=self.use_reputation).fit(
+            values, labels
+        )
         self.categories_ = URLCategories()
         self.scaler_ = StandardScaler()
         self.hasher_ = HashingVectorizer(
@@ -86,6 +126,26 @@ class OnlineURLClassifier(ClassifierMixin, BaseEstimator):
             dtype=np.float32,
             preprocessor=model_url_text,
         )
+        if self.text_mode == "tfidf":
+            self.hasher_ = TfidfVectorizer(
+                analyzer="char",
+                ngram_range=(2, 5),
+                max_features=160000,
+                min_df=2,
+                sublinear_tf=True,
+                dtype=np.float32,
+                preprocessor=model_url_text,
+            )
+            sample = np.random.default_rng(self.random_state).choice(
+                len(values), size=min(len(values), self.tfidf_fit_limit), replace=False
+            )
+            self.hasher_.fit(values[sample].tolist())
+            if self.verbose:
+                print(
+                    f"TF-IDF fitted on {len(sample):,} training-only URLs", flush=True
+                )
+        elif self.text_mode != "hashing":
+            raise ValueError("Unsupported URL text mode")
         self.category_hasher_ = FeatureHasher(
             n_features=4096, input_type="string", alternate_sign=False, dtype=np.float32
         )

@@ -1,9 +1,9 @@
 {
   "kind": "url",
-  "version": "20261103T183952Z",
+  "version": "20261103T195827Z",
   "selected_model": "ensemble_url_gradient_boosting_url_streaming_fine_0.5",
-  "artifact": "url-20261103T183952Z.joblib",
-  "sha256": "4bb3464f212f0aa6af1a240a0684ec5c6165724de8dc65c08f51f6d4922b3a66",
+  "artifact": "url-20261103T195827Z.joblib",
+  "sha256": "d57c70a68fbf0de11d2cb37dfff2fdbc01ca0bc058cb7b85f1ff4f31dd474f8b",
   "validation_candidates": {
     "url_gradient_boosting": {
       "accuracy": 0.894997430075276,
@@ -28,42 +28,42 @@
       "negative_samples": 84631
     },
     "url_streaming_fine": {
-      "accuracy": 0.9346848751797321,
-      "precision": 0.9309272480399456,
-      "recall": 0.923150427102939,
-      "f1": 0.9270225278599623,
-      "roc_auc": 0.9861977985912108,
-      "false_positive_rate": 0.05590150181375619,
+      "accuracy": 0.9358039310089069,
+      "precision": 0.9289140042019851,
+      "recall": 0.9281743159113942,
+      "f1": 0.9285440127457726,
+      "roc_auc": 0.9865497811356494,
+      "false_positive_rate": 0.05796930202880741,
       "confusion_matrix": [
         [
-          79900,
-          4731
+          79725,
+          4906
         ],
         [
-          5308,
-          63762
+          4961,
+          64109
         ]
       ],
-      "threshold": 0.44999999999999996,
+      "threshold": 0.42499999999999993,
       "samples": 153701,
       "positive_samples": 69070,
       "negative_samples": 84631
     },
     "url_streaming_regularized": {
-      "accuracy": 0.931340719969291,
-      "precision": 0.9330807146346156,
-      "recall": 0.9126683075141161,
-      "f1": 0.9227616391834823,
-      "roc_auc": 0.9849922146545661,
-      "false_positive_rate": 0.053420141555694724,
+      "accuracy": 0.9347954795349412,
+      "precision": 0.9357400082649507,
+      "recall": 0.9179383234399884,
+      "f1": 0.9267536871647202,
+      "roc_auc": 0.986279947342479,
+      "false_positive_rate": 0.05144686935047441,
       "confusion_matrix": [
         [
-          80110,
-          4521
+          80277,
+          4354
         ],
         [
-          6032,
-          63038
+          5668,
+          63402
         ]
       ],
       "threshold": 0.4999999999999999,
@@ -72,42 +72,42 @@
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_fine_0.25": {
-      "accuracy": 0.9354525995276544,
-      "precision": 0.9315492258977689,
-      "recall": 0.9242797162299117,
-      "f1": 0.9279002332831884,
-      "roc_auc": 0.9848273046257171,
-      "false_positive_rate": 0.05542886176460162,
+      "accuracy": 0.9369099745609983,
+      "precision": 0.9337404847829581,
+      "recall": 0.9252642246995801,
+      "f1": 0.9294830306952797,
+      "roc_auc": 0.9851448563655906,
+      "false_positive_rate": 0.05358556557289882,
       "confusion_matrix": [
         [
-          79940,
-          4691
+          80096,
+          4535
         ],
         [
-          5230,
-          63840
+          5162,
+          63908
         ]
       ],
-      "threshold": 0.44999999999999996,
+      "threshold": 0.475,
       "samples": 153701,
       "positive_samples": 69070,
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_fine_0.5": {
-      "accuracy": 0.9366041860495378,
-      "precision": 0.9395169654763669,
-      "recall": 0.9180251918343709,
-      "f1": 0.9286467486818981,
-      "roc_auc": 0.9837671424418538,
-      "false_positive_rate": 0.04823291701622337,
+      "accuracy": 0.9381396347453823,
+      "precision": 0.9390535161432995,
+      "recall": 0.9221948747647314,
+      "f1": 0.9305478451424397,
+      "roc_auc": 0.9841607624054195,
+      "false_positive_rate": 0.0488473490801243,
       "confusion_matrix": [
         [
-          80549,
-          4082
+          80497,
+          4134
         ],
         [
-          5662,
-          63408
+          5374,
+          63696
         ]
       ],
       "threshold": 0.4999999999999999,
@@ -116,20 +116,20 @@
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_fine_0.75": {
-      "accuracy": 0.9194995478233714,
-      "precision": 0.9199466706169913,
-      "recall": 0.8991023599247141,
-      "f1": 0.9094050887790591,
-      "roc_auc": 0.9797148659479108,
-      "false_positive_rate": 0.06385367064078175,
+      "accuracy": 0.9204884808817119,
+      "precision": 0.9192837018571239,
+      "recall": 0.9022875343854061,
+      "f1": 0.910706326764721,
+      "roc_auc": 0.9801279620413723,
+      "false_positive_rate": 0.06465715872434451,
       "confusion_matrix": [
         [
-          79227,
-          5404
+          79159,
+          5472
         ],
         [
-          6969,
-          62101
+          6749,
+          62321
         ]
       ],
       "threshold": 0.475,
@@ -138,20 +138,20 @@
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_regularized_0.25": {
-      "accuracy": 0.9330908712370122,
-      "precision": 0.930717153659037,
-      "recall": 0.9195598668017952,
-      "f1": 0.92510487065952,
-      "roc_auc": 0.9853950882047897,
-      "false_positive_rate": 0.055866053810069594,
+      "accuracy": 0.9359991151651583,
+      "precision": 0.9326292417137765,
+      "recall": 0.9243521065585638,
+      "f1": 0.9284722272717357,
+      "roc_auc": 0.9864966859418257,
+      "false_positive_rate": 0.05449539766752136,
       "confusion_matrix": [
         [
-          79903,
-          4728
+          80019,
+          4612
         ],
         [
-          5556,
-          63514
+          5225,
+          63845
         ]
       ],
       "threshold": 0.475,
@@ -160,20 +160,20 @@
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_regularized_0.5": {
-      "accuracy": 0.9292067065276088,
-      "precision": 0.9192834805666441,
-      "recall": 0.9235558129433907,
-      "f1": 0.9214146943904782,
-      "roc_auc": 0.9837561771858706,
-      "false_positive_rate": 0.06618142288286798,
+      "accuracy": 0.9321539872870053,
+      "precision": 0.921739255508889,
+      "recall": 0.9277978862024033,
+      "f1": 0.9247586475605004,
+      "roc_auc": 0.9847323898201895,
+      "false_positive_rate": 0.06429086268624971,
       "confusion_matrix": [
         [
-          79030,
-          5601
+          79190,
+          5441
         ],
         [
-          5280,
-          63790
+          4987,
+          64083
         ]
       ],
       "threshold": 0.44999999999999996,
@@ -182,42 +182,20 @@
       "negative_samples": 84631
     },
     "ensemble_url_gradient_boosting_url_streaming_regularized_0.75": {
-      "accuracy": 0.9129413601733235,
-      "precision": 0.8954903771038989,
-      "recall": 0.9127986101056899,
-      "f1": 0.9040616597956623,
-      "roc_auc": 0.978130469685262,
-      "false_positive_rate": 0.08694213704198225,
+      "accuracy": 0.9153616437108412,
+      "precision": 0.9095212354084182,
+      "recall": 0.901317503981468,
+      "f1": 0.9054007868118124,
+      "roc_auc": 0.9787750603516333,
+      "false_positive_rate": 0.07317649561035554,
       "confusion_matrix": [
         [
-          77273,
-          7358
+          78438,
+          6193
         ],
         [
-          6023,
-          63047
-        ]
-      ],
-      "threshold": 0.42499999999999993,
-      "samples": 153701,
-      "positive_samples": 69070,
-      "negative_samples": 84631
-    },
-    "ensemble_url_streaming_fine_url_streaming_regularized_0.25": {
-      "accuracy": 0.9332600308390967,
-      "precision": 0.9264953298137727,
-      "recall": 0.9248588388591285,
-      "f1": 0.9256763610543552,
-      "roc_auc": 0.985500285600123,
-      "false_positive_rate": 0.0598834942278834,
-      "confusion_matrix": [
-        [
-          79563,
-          5068
-        ],
-        [
-          5190,
-          63880
+          6816,
+          62254
         ]
       ],
       "threshold": 0.44999999999999996,
@@ -225,43 +203,65 @@
       "positive_samples": 69070,
       "negative_samples": 84631
     },
-    "ensemble_url_streaming_fine_url_streaming_regularized_0.5": {
-      "accuracy": 0.9342880007286876,
-      "precision": 0.9320652970311538,
-      "recall": 0.9208918488489938,
-      "f1": 0.9264448846422745,
-      "roc_auc": 0.9857664898263314,
-      "false_positive_rate": 0.0547789816970141,
+    "ensemble_url_streaming_fine_url_streaming_regularized_0.25": {
+      "accuracy": 0.9361292379359926,
+      "precision": 0.9357927717223423,
+      "recall": 0.9210655856377588,
+      "f1": 0.9283707762690346,
+      "roc_auc": 0.9865719662895422,
+      "false_positive_rate": 0.051576845363991916,
       "confusion_matrix": [
         [
-          79995,
-          4636
+          80266,
+          4365
         ],
         [
-          5464,
-          63606
+          5452,
+          63618
         ]
       ],
-      "threshold": 0.475,
+      "threshold": 0.4999999999999999,
+      "samples": 153701,
+      "positive_samples": 69070,
+      "negative_samples": 84631
+    },
+    "ensemble_url_streaming_fine_url_streaming_regularized_0.5": {
+      "accuracy": 0.9361162256589092,
+      "precision": 0.9297100503314332,
+      "recall": 0.9280005791226292,
+      "f1": 0.9288545281966192,
+      "roc_auc": 0.986667656824874,
+      "false_positive_rate": 0.05726034195507557,
+      "confusion_matrix": [
+        [
+          79785,
+          4846
+        ],
+        [
+          4973,
+          64097
+        ]
+      ],
+      "threshold": 0.44999999999999996,
       "samples": 153701,
       "positive_samples": 69070,
       "negative_samples": 84631
     },
     "ensemble_url_streaming_fine_url_streaming_regularized_0.75": {
-      "accuracy": 0.9346328260713984,
-      "precision": 0.9325740586019378,
-      "recall": 0.9211379759664109,
-      "f1": 0.9268207410428791,
-      "roc_auc": 0.9859675530211236,
-      "false_positive_rate": 0.054353605652774986,
+      "accuracy": 0.9361487563516178,
+      "precision": 0.932399299474606,
+      "recall": 0.9249746633849718,
+      "f1": 0.9286721418707755,
+      "roc_auc": 0.9867101624386764,
+      "false_positive_rate": 0.05473171769209864,
       "confusion_matrix": [
         [
-          80031,
-          4600
+          79999,
+          4632
         ],
         [
-          5447,
-          63623
+          5182,
+          63888
         ]
       ],
       "threshold": 0.475,
@@ -271,20 +271,20 @@
     }
   },
   "test": {
-    "accuracy": 0.9117878060274218,
-    "precision": 0.9100648694341842,
-    "recall": 0.8777250008861791,
-    "f1": 0.8936024323568419,
-    "roc_auc": 0.959972405110472,
-    "false_positive_rate": 0.06333881217078442,
+    "accuracy": 0.9122366088459035,
+    "precision": 0.9082007343941249,
+    "recall": 0.8811102052390911,
+    "f1": 0.8944503917740935,
+    "roc_auc": 0.9606525441386913,
+    "false_positive_rate": 0.06503423194895622,
     "confusion_matrix": [
       [
-        72373,
-        4894
+        72242,
+        5025
       ],
       [
-        6899,
-        49523
+        6708,
+        49714
       ]
     ],
     "threshold": 0.4999999999999999,
@@ -293,9 +293,9 @@
     "negative_samples": 77267
   },
   "random_seed": 42,
-  "training_mode": "streaming",
+  "training_mode": "tfidf-streaming",
   "hf_sample_limit": 0,
-  "reproduce_command": "python -m ml.train --kind url --max-urls 0 --url-mode streaming",
+  "reproduce_command": "python -m ml.train --kind url --max-urls 0 --url-mode tfidf-streaming",
   "splits": {
     "train": 609155,
     "validation": 153701,
@@ -304,13 +304,72 @@
   "group_overlap": 0,
   "conflicting_duplicates_removed": 94,
   "unique_records_used": 896545,
-  "training_seconds": 901.38,
+  "training_seconds": 1164.65,
   "dataset": "HF raw URL compilation + UCI PhiUSIIL, formatting-neutral representation",
-  "representation": "Transport/www neutral lexical features + structure",
+  "representation": "Transport/www neutral training-only sampled character TF-IDF + numeric/category structure; no popularity inputs",
   "limitations": [
     "URL hostname-group split uses offline suffix approximation, not full public suffix list.",
     "Static historical corpus; no external or future-domain evaluation.",
-    "Message labels measure SMS spam/smishing, not all scam or phishing categories."
+    "Message labels measure SMS spam/smishing, not all scam or phishing categories.",
+    "Contemporary popularity metadata on historical labels can introduce temporal and collection bias; not a future-blind evaluation. Popular domains can host phishing."
   ],
-  "feature_schema": "url-lexical-v3"
+  "feature_schema": "url-context-v4",
+  "diagnostic_popularity_reference": {
+    "source": "https://majestic.com/reports/majestic-million",
+    "download_url": "https://downloads.majestic.com/majestic_million.csv",
+    "license": "CC BY 3.0 Unported",
+    "attribution": "Majestic Million, Majestic",
+    "downloaded_at": "2026-11-03T19:08:25.984208+00:00",
+    "last_modified": "Tue, 03 Nov 2026 06:00:21 GMT",
+    "sha256": "f2048bbf3f6a322af38f87d89db8333be708b47b3200e6b394fcb5a80ea1c865",
+    "rows": 1000000,
+    "file": "majestic_million.csv",
+    "meaning": "Public link-popularity context; not a benign-domain or malicious-domain label."
+  },
+  "popularity_test_subsets": {
+    "ranked": {
+      "accuracy": 0.9363569627525454,
+      "precision": 0.7291264219789655,
+      "recall": 0.822717364979414,
+      "f1": 0.7730996813837051,
+      "roc_auc": 0.8940594758099878,
+      "false_positive_rate": 0.04639364752591721,
+      "confusion_matrix": [
+        [
+          51880,
+          2524
+        ],
+        [
+          1464,
+          6794
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 62662,
+      "positive_samples": 8258,
+      "negative_samples": 54404
+    },
+    "unranked": {
+      "accuracy": 0.8909569600292846,
+      "precision": 0.9449373637744656,
+      "recall": 0.8911219998339008,
+      "f1": 0.9172410108457552,
+      "roc_auc": 0.9570752963757214,
+      "false_positive_rate": 0.10939071862835148,
+      "confusion_matrix": [
+        [
+          20362,
+          2501
+        ],
+        [
+          5244,
+          42920
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 71027,
+      "positive_samples": 48164,
+      "negative_samples": 22863
+    }
+  }
 }

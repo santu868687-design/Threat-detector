@@ -1,6 +1,6 @@
 # AI PhishGuard architecture
 
-Status: implemented component map, 3 November 2026. See docs/HANDOFF.md for
+Status: implemented component map, 4 November 2026. See docs/HANDOFF.md for
 verification status and remaining work. Runtime is local Windows only.
 
 ## Components and flow
@@ -20,8 +20,10 @@ flowchart LR
 ```
 
 The API is the sole source of scan decisions for both clients. Models are cached
-per process and reload when their versioned pointers change. Inference needs no internet once training
-data, model artifacts, Python dependencies, and static assets are installed.
+per process and reload when compatible versioned pointers change. Inference needs
+no internet or raw datasets once model artifacts, Python dependencies and static
+assets are installed. Models configured with public popularity context embed it
+in the artifact; diagnostic-only grouping is separate from prediction inputs.
 
 ## Source layout
 
@@ -29,6 +31,8 @@ data, model artifacts, Python dependencies, and static assets are installed.
 app/
   __init__.py           Flask factory, auth, routes, API limits/origin checks
   features.py          Shared URL representation and structural feature transformer
+  popularity.py        Hash-verified public reference loader used during training
+  model_types.py       Persistable ensemble and bounded-memory URL learner
   detection.py         Model loading, risk mapping, warning explanations
   db.py                Schema v1, connections and persistence helpers
   templates/           Web pages
@@ -44,6 +48,7 @@ data/                  Dataset manifests and ignored raw/processed inputs
 models/                Trusted generated model artifacts and metadata
 instance/              Ignored SQLite database and local secrets
 tests/                 API, isolation, detection-contract and bulk tests
+scripts/               Packaging, offline verification, audits and evaluation docs
 docs/                  Setup, API, data, model, privacy, test and demo guides
 run.py                 Local entry point
 requirements.txt       Runtime dependency pins
@@ -56,8 +61,8 @@ architecture.md        This document
 
 Web requests use authenticated sessions with CSRF protection for mutations.
 Passwords are hashed. The extension uses an explicitly paired, revocable token
-bound to one user; store a hash of the token server-side. Do not share browser
-session cookies with the extension or place credentials in query strings.
+bound to one user. Only a hash of the token is stored server-side. Extension calls
+use bearer authorization without web session cookies or query-string credentials.
 
 Tables: users, extension_tokens, scans, and schema_migrations. Each scan
 belongs to a user; every history, summary, detail, and deletion operation checks
@@ -75,11 +80,13 @@ a fabricated Safe score. The risk index monotonically maps the validation-select
 model cutoff to 70 and a lower review band to 30; it is not calibrated probability.
 Observed warning signs do not add score points. See docs/MODEL_CARD.md.
 
-Training uses separate URL and message pipelines. Group related URLs and near-
-duplicate messages before splitting where practical; preprocessing fits only on
-training folds. Select thresholds on validation data, freeze them, then report
-final test metrics for each model. Spam data coverage must not be described as
-universal scam recognition.
+Training uses separate URL and message pipelines. Domain/template groups keep
+related URLs and normalized near-duplicate messages in the same partition.
+Preprocessing fits on training data; model/threshold selection uses validation.
+The selected pipeline is evaluated on the grouped test partition. The public
+popularity snapshot is unlabeled auxiliary context with temporal/source-bias
+limitations; see docs/POPULARITY.md. SMS spam coverage does not establish universal
+scam recognition.
 
 ## Extension behavior
 
@@ -100,9 +107,9 @@ Recheck tab identity and current URL before displaying delayed scan results.
 
 Bind the server to loopback and allow only configured extension origins for
 extension requests. Keep the default demo independent of external scan APIs.
-Validate file type, encoding, rows, and size for CSV/TXT uploads; initially propose
-100 URLs and 1 MiB per batch. Return individual row errors without dropping valid
-rows silently. Escape all scanned inputs before display.
+CSV/TXT validation enforces type, UTF-8 encoding, 100 URLs and 1 MiB per batch.
+Individual row errors accompany persisted valid rows. Scanned inputs are escaped
+before display.
 
 Dashboard and charts are user-scoped. Count completed scan records, label URL and
 message totals separately, and exclude validation errors from security classes.

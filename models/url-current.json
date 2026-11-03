@@ -1,1 +1,1 @@
-{"artifact": "url-20261103T183952Z.joblib", "version": "20261103T183952Z", "sha256": "4bb3464f212f0aa6af1a240a0684ec5c6165724de8dc65c08f51f6d4922b3a66", "threshold": 0.4999999999999999, "feature_schema": "url-lexical-v3", "report": "url-20261103T183952Z-report.json"}
+{"artifact": "url-20261103T195827Z.joblib", "version": "20261103T195827Z", "sha256": "d57c70a68fbf0de11d2cb37dfff2fdbc01ca0bc058cb7b85f1ff4f31dd474f8b", "threshold": 0.4999999999999999, "feature_schema": "url-context-v4", "report": "url-20261103T195827Z-report.json", "uses_offline_popularity": false}

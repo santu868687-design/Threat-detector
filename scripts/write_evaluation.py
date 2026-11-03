@@ -64,6 +64,38 @@ def main():
             f"candidate measurements are in `models/{kind}-report.json`.",
             "",
         ]
+        if r.get("offline_popularity") or r.get("diagnostic_popularity_reference"):
+            reference = (
+                r.get("offline_popularity") or r["diagnostic_popularity_reference"]
+            )
+            lines += [
+                "This URL model uses frozen public popularity context in addition to URL features."
+                if r.get("offline_popularity")
+                else "Popularity is used only for diagnostic grouping, not as a model input.",
+                f"Reference: {reference['attribution']}, {reference['license']}; downloaded {reference['downloaded_at']}.",
+                f"Snapshot SHA-256: `{reference['sha256']}`.",
+                "Contemporary metadata on historical labels has temporal/source-bias limitations.",
+                "These internal diagnostic results are not a future-blind benchmark.",
+                "",
+                "| Reference subset | Rows | Accuracy | Precision | Recall | False-positive rate |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+            for name, subset in r["popularity_test_subsets"].items():
+                values = " | ".join(
+                    f"{subset[key] * 100:.2f}%"
+                    for key in (
+                        "accuracy",
+                        "precision",
+                        "recall",
+                        "false_positive_rate",
+                    )
+                )
+                lines.append(f"| {name} | {subset['samples']:,} | {values} |")
+            lines += [
+                "",
+                "Popularity never guarantees safety; compromised popular domains remain a limitation.",
+                "",
+            ]
     lines += [
         "## Interpretation and verification limits",
         "",

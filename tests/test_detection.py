@@ -1,4 +1,3 @@
-import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -91,6 +90,29 @@ def test_real_models_contract_and_hot_policy_reload(tmp_path):
 def test_missing_model_is_not_safe(tmp_path):
     with pytest.raises(DetectionUnavailable):
         Detector(tmp_path).analyze("url", "https://example.com")
+
+
+def test_version_change_during_scan_rejects_mixed_revision_even_if_bytes_match(
+    tmp_path, monkeypatch
+):
+    detector = Detector(tmp_path)
+    monkeypatch.setattr(detector, "patterns", lambda: {})
+    monkeypatch.setattr(
+        detector,
+        "profile",
+        lambda patterns: {
+            "models": {
+                "url": {"version": "old", "sha256": "same", "model_threshold": 0.5}
+            }
+        },
+    )
+    monkeypatch.setattr(
+        detector,
+        "model",
+        lambda kind: (object(), {"version": "new", "sha256": "same", "threshold": 0.5}),
+    )
+    with pytest.raises(DetectionUnavailable, match="Model changed during scan"):
+        detector.analyze("url", "https://example.com")
 
 
 @pytest.mark.parametrize("cutoff", [0.15, 0.2, 0.475, 0.625, 0.85])

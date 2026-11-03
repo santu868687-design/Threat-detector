@@ -1,68 +1,67 @@
 # Verification record
 
-## Automated commands
+## Commands and latest results
+
+4 November 2026: 49 Python tests and 29 JavaScript tests passed (18 extension-worker,
+6 web-session, 5 popup). Ruff syntax/name/import checks passed. Model metrics are
+in EVALUATION.md and are independent of these software tests.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 node --test tests/*.test.cjs
+.\.venv\Scripts\ruff.exe check app ml scripts tests
 node --check app/static/app.js
 node --check extension/background.js
 node --check extension/popup.js
 node --check extension/warning.js
 ```
 
-Initial run on 3 November 2026: 30 Python tests and 8 worker tests passed. Later
-changes require a fresh run; consult HANDOFF.md for the most recent result.
+Python checks cover authentication/CSRF, per-user storage/export/deletion, extension
+binding/revocation, retry deduplication, bulk formats/limits/partial failures,
+URL validation, model checksum/schema/policy changes, score boundaries, streaming
+serialization, frozen TF-IDF vocabulary and the explicit legacy feature adapter.
+JavaScript checks cover identity, revision invalidation, outages, account/navigation
+races, URL-only history, pasted links without target visits, escaping, session
+reset and two-decimal score boundaries. Simulated browser APIs are not native
+browser integration.
 
-Python coverage includes authentication/CSRF, case-insensitive login, user-scoped
-history/analytics/export/deletion, extension binding/revocation, duplicate request
-handling, bulk partial failures and formats, paging/filters, CSV formula escaping,
-origin/host rejection, URL parsing, model availability, checksum and policy reload.
+## Browser checks
 
-The worker tests use simulated browser APIs. They cover paired identity, profile
-revision cache invalidation, unavailable backend, disconnect, pause, permitted
-backend URLs, exact-host exceptions and rejection of content-script API requests.
-Model evaluation is a separate workflow and is not replaced by API fixture tests.
+Actual in-app-browser checks: login, URL/message scans, persisted history, dashboard
+charts/model reports, CSV upload (3 saved, 1 invalid row), result details/ensemble
+trace, cross-tab logout and second-user empty history. Desktop 1440px and mobile
+390px layouts were inspected. At 390px the page has no horizontal overflow and
+sign-out remains accessible. Temporary viewport overrides were reset.
 
-## Visual checks performed
+Previews are in artifacts/dashboard-preview.jpg, mobile-preview.jpg and
+model-performance-preview.jpg. Refresh previews after changing the active model.
 
-The app serves HTTP 200 and was inspected in the in-app browser. Sign-in and a
-message scan completed end to end, and a persisted result appeared in recent
-history and the trend chart. Desktop layout was inspected at 1440×1000, and the
-default narrow layout was inspected. The scan page displayed model signals and
-warning explanations without browser console errors at that checkpoint.
+The running backend also picked up a compatible model pointer without restarting:
+its revision changed and the next real API scan matched the new version. This
+verifies backend hot loading, not actual extension alarm/warning behavior.
 
-Native Chrome/Edge extension installation, real service-worker lifecycle, and
-page injection remain unverified: automatic approval review blocked launching an
-isolated Edge instance with the unpacked extension. No browser-security bypass
-was attempted. Follow EXTENSION.md for the remaining manual checks.
+## Offline handoff verification
 
-## Useful regression checks
+Run scripts/package_project.py then scripts/verify_bundle.py after final changes.
+The verifier checks the archive manifest, extracts into an isolated directory,
+disables socket connections, and exercises login, real URL/message models,
+history/analytics, protection/model reports and static assets. See
+artifacts/bundle-verification.json for the latest archive hash and result.
+Consult the verification JSON for the exact tested bundle; rebuild and reverify after later changes.
 
-- Update patterns while running; profile revision and observed flags must change.
-- Publish a compatible model pointer; new scans change version, old history stays.
-- Stop/revoke pairing; never reuse an old Safe result as current protection.
-- Switch accounts with a pending scan; never show the previous user's result.
-- Test CSV/TXT size/row limits and hostile display text without executing it.
-- Confirm keyboard access and sign-out remain available at mobile widths.
+## Unverified native browser behavior
 
-## Latest implementation checkpoint
+Automatic approval review rejected the isolated Edge launch with the unpacked
+extension as blocked by policy. No bypass was attempted. Real Chrome/Edge
+installation, service-worker suspend/restart, SPA navigation, permissions,
+restricted pages and warning injection remain unverified. Complete EXTENSION.md's
+manual checklist in both browsers before claiming validated native support.
 
-3 November 2026: 41 Python tests passed. JavaScript has 20 passing tests across
-15 extension-worker and 5 web-session cases. The latter cover private UI reset,
-late previous-user responses, server-owner mismatch, cross-tab session change,
-and fresh CSRF acquisition after another tab replaces the anonymous cookie.
+## Regression checks for future changes
 
-Browser checks additionally confirmed cross-tab logout, a second account's empty
-history/scanner, CSV selection and upload (3 saved, 1 row error), details dialogs
-and expanded ensemble voting trace. At a 390px viewport the overview has no page
-horizontal overflow, and sign-out remains accessible. Screenshots are in ignored
-artifacts/dashboard-preview.jpg and artifacts/mobile-preview.jpg.
-
-An isolated extracted handoff ZIP passed offline model/API/history/analytics/assets
-checks with socket connections disabled. Rebuild and reverify after later changes.
-
-Latest checkpoint: 44 Python and 27 JavaScript tests passed (18 worker, 5 web-session,
-4 popup). Pasted-link and popup history requests, HTML escaping, account clearing
-and stale-response rejection have simulated-API coverage. This does not replace
-native Chrome/Edge integration testing, which remains blocked as described above.
+- Change patterns while running: profile revision and observed flags change.
+- Publish a compatible model: new scans change version; saved history is retained.
+- Revoke pairing or stop the backend: no stale Safe result represents protection.
+- Switch accounts during a pending scan: no previous user's result is rendered.
+- Check invalid/oversized/hostile file input and partial-success row handling.
+- Keep sign-out and critical controls accessible at mobile widths.

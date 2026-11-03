@@ -24,6 +24,29 @@ pipeline on grouped test examples. Several dataset/model revisions were explored
 during development, so these are internal research results, not a blinded external
 benchmark. See DATASETS.md for source and split limitations.
 
+The v4 popularity-assisted experiment embeds a frozen Majestic Million domain/rank
+dictionary inside the URL model. Domain presence and log rank are learned numeric inputs;
+they never bypass classification or force a Safe status. Popular hosting services
+can carry malicious paths. Missing rank is not a malicious label. Exact host/root
+lookups run locally without transmitting the URL. The source date/hash is recorded
+in the model report. Contemporary popularity on older labels creates temporal and
+collection bias; ranked/unranked subset metrics are included in the report.
+Do not describe these assisted results as URL-text-only or future-blind results.
+
+The `tfidf-streaming` experiment instead learns character TF-IDF from a seeded
+sample of up to 60,000 training URLs (160,000 vocabulary limit), freezes vocabulary
+and IDF, and trains SGD incrementally on the full training partition. Popularity
+is not an input in this mode; the reference only defines diagnostic report groups.
+Vectorizer fitting never sees validation or test strings. The active report names
+the accepted mode; these experiments do not constitute fresh external evaluation.
+
+The accepted URL model is 20261103T195827Z, a validation-selected average of
+structural gradient boosting and the fine TF-IDF/SGD learner. Validation F1 was
+0.93055 versus 0.92865 for the earlier hashing ensemble. Held-out accuracy 91.22%,
+precision 90.82% and recall 88.11% remain below the aspirational 95% targets. Popularity
+is used only for diagnostic grouping. The rank-assisted model was not retained
+as default because its subgroup tradeoffs were substantial; see EXPERIMENTS.md.
+
 ## Risk-index policy v1
 
 Let `p` be the positive model output and `t` the validation-selected binary cutoff.

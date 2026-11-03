@@ -38,5 +38,17 @@
     "sha256": "9bbf3188fdad81495d8e82825648b9b63b53fc86841a3d26c02629990b233cc3",
     "downloaded_at": "2026-11-03T17:37:21.219711+00:00",
     "member": "Dataset_5971.csv"
+  },
+  "popularity": {
+    "source": "https://majestic.com/reports/majestic-million",
+    "download_url": "https://downloads.majestic.com/majestic_million.csv",
+    "license": "CC BY 3.0 Unported",
+    "attribution": "Majestic Million, Majestic",
+    "downloaded_at": "2026-11-03T19:08:25.984208+00:00",
+    "last_modified": "Tue, 03 Nov 2026 06:00:21 GMT",
+    "sha256": "f2048bbf3f6a322af38f87d89db8333be708b47b3200e6b394fcb5a80ea1c865",
+    "rows": 1000000,
+    "file": "majestic_million.csv",
+    "meaning": "Public link-popularity context; not a benign-domain or malicious-domain label."
   }
 }
