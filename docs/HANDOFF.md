@@ -1,6 +1,6 @@
 # AI PhishGuard handoff
 
-Checkpoint: 4 November 2026, about 01:35 IST. Local release 1.2.0.
+Shutdown checkpoint: 4 November 2026, about 02:44 IST. Local release 1.2.0.
 Deadline: Thursday 5 November. Workspace: D:\threat detecter.
 App: http://127.0.0.1:5000. Start it with start.cmd or README.md's command.
 
@@ -80,28 +80,30 @@ is saved locally on main; use git status and git log -1 for its commit. No remot
 Versioned report files document accepted and rejected experiments. Model binaries
 are ignored in Git and retained locally; the handoff ZIP includes active binaries.
 
-## Runtime and overnight controls
+## Runtime and overnight shutdown checkpoint
 
-Flask owned exec session 95245, PID 13796 at this checkpoint. Verify the listener
-command and instance/server-info.json before stopping; never kill all Python.
-No training job remains. Logs: instance/popularity-training.log, url-blend.log,
-url-tfidf-training.log, and baseline-comparison.log.
+The account reached 95% primary usage (23% weekly) at 21:13 UTC on 3 November,
+02:43 IST on 4 November. No new development work was started at the threshold.
+All implementation, model results, tests, known limits and next steps above remain
+saved. Implementation commit eb67594 and handoff commit533d332 are on main.
 
-Keep-awake helper PID 10276, with instance/awake.pid and awake-status.json. Windows
-accepted system/display sleep prevention (active true, error 0), refreshed every
-20 seconds. It started around 01:16 IST on 4 November with a 12-hour cap. Create
-instance/stop-awake to release it. No power-plan changes. Disposable QA credentials
-remain only in ignored instance/visual-*.json and must never be packaged.
+Before shutdown the Flask listener was PID13796, owned exec session95245,
+command recorded in instance/server-info.json. No training jobs remain. Source,
+models, SQLite and local secrets remain on disk; the ZIP excludes personal data.
+Existing logs are in instance; restart the app with start.cmd next session.
 
-The heartbeat phishguard-overnight-build-and-usage-guard is active. Last account
-usage: 81% primary, 21% weekly around 01:37 IST. The guard was switched and verified
-ACTIVE at three-minute intervals after crossing 80%. At 95%, stop new work,
-finish/checkpoint docs, pause the
-heartbeat, release awake, and request shutdown.exe /s /t 0 without /f. A nonzero
-Windows timeout implies forced closure. Do not discard unsaved applications;
-report any policy block. No shutdown has been issued before the threshold.
-After build completion the heartbeat continues usage/awake monitoring without
-manufacturing more coding work or spending usage merely to reach the threshold.
+The keep-awake helper was released using instance/stop-awake. Its status confirmed
+active false/error0 at21:14:18 UTC, and its process/PID file were gone. The stop file
+remains: remove it only if explicitly starting sleep prevention in a later session.
+No permanent power-plan changes were made.
+
+The three-minute heartbeat was paused, then deleted after its threshold-triggered
+monitoring completed, preventing repeat shutdown requests. Windows shutdown will
+be requested only after this checkpoint and the refreshed bundle are fully saved,
+using shutdown.exe /s /t 0 without /f. A nonzero timeout would imply forced closure.
+A successful command submission does not prove physical power-off: unsaved apps
+can block a non-forced shutdown. Any command/policy rejection must be recorded
+below; do not bypass it or discard unsaved user work.
 
 ## Next session
 
