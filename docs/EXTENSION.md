@@ -63,3 +63,31 @@ Local tests cover tab replacement, stale navigation handling, pairing and retry
 deduplication. Mozilla's web-ext lint passes for the Firefox package. The mobile
 layout preview was checked at 360 pixels. Actual Android installation, a live
 Render cold start, and native interstitial behavior still require device testing.
+
+## Enable public installation
+
+The dashboard's Browser extension page shows an installation card above pairing.
+Set the applicable variables in the Render service's Environment settings after
+publishing the project's own listings:
+
+| Variable | Value |
+|---|---|
+| PHISHGUARD_CHROME_STORE_URL | Published Chrome Web Store product page |
+| PHISHGUARD_EDGE_STORE_URL | Published Microsoft Edge Add-ons product page |
+| PHISHGUARD_FIREFOX_STORE_URL | Published Mozilla Add-ons product page with the intended platforms enabled |
+
+Use the link for the exact listing, including its ID or slug. An unconfigured
+browser shows a publication status. Ordinary public Chrome and Edge users use
+their respective stores. A Mozilla Add-ons listing is the direct installation
+path for Firefox on Android.
+
+For an unlisted Firefox release, submit the Firefox ZIP to Mozilla for signing.
+Save Mozilla's returned XPI as releases/ai-phishguard.xpi, commit it and redeploy.
+The signed add-on ID and version must match the project's current Firefox build.
+Desktop Firefox can open the install prompt from the dashboard. Firefox Android
+downloads the signed XPI and can install it through Settings. Use Mozilla Add-ons
+for direct installation on Android.
+
+- [Chrome distribution](https://developer.chrome.com/docs/extensions/how-to/distribute)
+- [Microsoft Edge publishing](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)
+- [Mozilla self-distribution](https://extensionworkshop.com/documentation/publish/self-distribution/)

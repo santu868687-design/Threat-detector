@@ -14,13 +14,14 @@ from pathlib import Path
 
 import click
 
-from flask import Flask, g, jsonify, render_template, request, session
+from flask import Flask, abort, g, jsonify, render_template, request, send_file, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
+from .extension_install import STORES, release_xpi, store_link
 from .message_context import match_message, message_evidence
 from .reviewed_threats import reviewed_threats
 
@@ -66,6 +67,11 @@ def create_app(test_config=None):
         TRUSTED_HOSTS=[public_host] if hosted else ["localhost", "127.0.0.1"],
         SESSION_COOKIE_SECURE=hosted,
         HOSTED=hosted,
+        EXTENSION_STORE_URLS={
+            browser: os.environ.get(f"PHISHGUARD_{browser.upper()}_STORE_URL", "")
+            for browser in STORES
+        },
+        EXTENSION_XPI=ROOT / "releases" / "ai-phishguard.xpi",
         REVIEW_KEY=os.environ.get("PHISHGUARD_REVIEW_KEY", ""),
         DATABASE=str(ROOT / "instance" / "phishguard.sqlite3"),
         MAX_CONTENT_LENGTH=1024 * 1024,
@@ -235,7 +241,25 @@ def create_app(test_config=None):
 
     @app.get("/")
     def index():
-        return render_template("index.html", hosted=app.config["HOSTED"])
+        links = {
+            browser: store_link(
+                browser, app.config["EXTENSION_STORE_URLS"].get(browser, "")
+            )
+            for browser in STORES
+        }
+        return render_template(
+            "index.html",
+            hosted=app.config["HOSTED"],
+            extension_links=links,
+            firefox_xpi=bool(release_xpi(ROOT, app.config["EXTENSION_XPI"])),
+        )
+
+    @app.get("/extensions/ai-phishguard.xpi")
+    def install_firefox():
+        path = release_xpi(ROOT, app.config["EXTENSION_XPI"])
+        if path is None:
+            abort(404)
+        return send_file(path, mimetype="application/x-xpinstall", as_attachment=False)
 
     @app.get("/api/session")
     def current_session():

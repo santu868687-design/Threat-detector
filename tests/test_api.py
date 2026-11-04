@@ -345,3 +345,55 @@ def test_operator_review_api_requires_its_own_key(app, alice):
         ).status_code
         == 404
     )
+
+
+def test_extension_install_options_use_only_product_links(app):
+    from app.extension_install import store_link
+
+    chrome = "https://chromewebstore.google.com/detail/ai-phishguard/" + "a" * 32
+    edge = "https://microsoftedge.microsoft.com/addons/detail/ai-phishguard/" + "b" * 32
+    firefox = "https://addons.mozilla.org/en-US/android/addon/ai-phishguard/"
+    assert store_link("edge", edge) == edge
+    assert store_link("firefox", firefox) == firefox
+    app.config["EXTENSION_STORE_URLS"] = {
+        "chrome": chrome,
+        "edge": "https://microsoftedge.microsoft.com.evil.example/addons/detail/"
+        + "b" * 32,
+        "firefox": firefox,
+    }
+    page = app.test_client().get("/").get_data(as_text=True)
+    assert chrome in page and firefox in page
+    assert "evil.example" not in page
+    assert "Awaiting publication on Microsoft Edge Add-ons." in page
+
+
+def test_firefox_download_requires_current_release_artifact(app, tmp_path):
+    import json
+    from pathlib import Path
+    from zipfile import ZipFile
+
+    path = tmp_path / "release.xpi"
+    app.config["EXTENSION_XPI"] = path
+    client = app.test_client()
+    route = "/extensions/ai-phishguard.xpi"
+    assert client.get(route).status_code == 404
+    version = json.loads(
+        Path("extension/manifest.json").read_text(encoding="utf-8-sig")
+    )["version"]
+    manifest = {
+        "version": version,
+        "browser_specific_settings": {
+            "gecko": {"id": "phishguard@ai-phishguard.example"}
+        },
+    }
+    with ZipFile(path, "w") as package:
+        package.writestr("manifest.json", json.dumps(manifest))
+    assert client.get(route).status_code == 404
+    # Structural fixture only. Firefox performs cryptographic validation.
+    with ZipFile(path, "a") as package:
+        package.writestr("META-INF/manifest.mf", "fixture")
+        package.writestr("META-INF/mozilla.rsa", "fixture")
+    response = client.get(route)
+    assert response.status_code == 200
+    assert response.mimetype == "application/x-xpinstall"
+    assert not response.headers["Content-Disposition"].startswith("attachment")

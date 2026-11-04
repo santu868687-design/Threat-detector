@@ -1759,3 +1759,21 @@ dialog::backdrop {
 .component-row span {
   color: var(--muted);
 }
+
+.extension-install { margin-bottom: 24px; }
+.extension-install-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+.extension-install-option {
+  border: 1px solid var(--border, #dce6df);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 0;
+}
+.extension-install-option h3 { margin: 0 0 8px; }
+.extension-install-option p { margin: 8px 0 0; }
+.extension-install-option .button { display: inline-flex; margin-top: 6px; text-decoration: none; }
+.extension-install-dev { margin: 0 24px 20px; }

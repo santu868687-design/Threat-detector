@@ -475,6 +475,37 @@
               </div>
               <span class="subtle-chip">Manifest V3</span>
             </div>
+            <article class="panel extension-install" aria-labelledby="extension-install-title">
+              <div class="panel-heading">
+                <div>
+                  <h2 id="extension-install-title">Install AI PhishGuard</h2>
+                  <p>Choose your browser, then pair the extension with your account below.</p>
+                </div>
+              </div>
+              <div class="extension-install-options">
+                {% for browser, name, store in [
+                  ("chrome", "Chrome", "Chrome Web Store"),
+                  ("edge", "Edge", "Microsoft Edge Add-ons"),
+                  ("firefox", "Firefox", "Mozilla Add-ons")
+                ] %}
+                <section class="extension-install-option" aria-label="{{ name }}">
+                  <h3>{{ name }}</h3>
+                  {% if extension_links[browser] %}
+                  <a class="button primary" href="{{ extension_links[browser] }}">Open {{ store }} ↗</a>
+                  {% elif browser != "firefox" or not firefox_xpi %}
+                  <p class="muted">Awaiting publication on {{ store }}.</p>
+                  {% endif %}
+                  {% if browser == "firefox" and firefox_xpi %}
+                  <a class="button {{ 'secondary' if extension_links[browser] else 'primary' }}" href="{{ url_for('install_firefox') }}">Get signed Firefox add-on ↗</a>
+                  <p class="muted">Desktop Firefox opens the install prompt. On Android, open Settings → About Firefox, tap the Firefox logo five times, then use Install Extension from File.</p>
+                  {% endif %}
+                </section>
+                {% endfor %}
+              </div>
+              {% if not hosted %}
+              <p class="extension-install-dev small muted">Local development: load the extension folder unpacked in Chrome or Edge.</p>
+              {% endif %}
+            </article>
             <div class="extension-grid">
               <article class="panel">
                 <div class="panel-heading">
@@ -485,14 +516,6 @@
                   <span class="stat-icon neutral">⬡</span>
                 </div>
                 <ol class="setup-steps">
-                  <li>
-                    <strong>Load the extension</strong>
-                    <p>
-                      On Chrome or Edge, load the <code>extension</code> folder
-                      in Developer mode. On Firefox for Android, install the
-                      signed PhishGuard XPI from Firefox Settings.
-                    </p>
-                  </li>
                   <li>
                     <strong>Copy its extension ID</strong>
                     <p>
