@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 
+import click
+
 from flask import Flask, g, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -19,6 +21,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
+from .message_context import match_message, message_evidence
+from .reviewed_threats import reviewed_threats
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_ID = r"[a-p]{32}"
@@ -62,6 +66,7 @@ def create_app(test_config=None):
         TRUSTED_HOSTS=[public_host] if hosted else ["localhost", "127.0.0.1"],
         SESSION_COOKIE_SECURE=hosted,
         HOSTED=hosted,
+        REVIEW_KEY=os.environ.get("PHISHGUARD_REVIEW_KEY", ""),
         DATABASE=str(ROOT / "instance" / "phishguard.sqlite3"),
         MAX_CONTENT_LENGTH=1024 * 1024,
         MAX_BULK_URLS=100,
@@ -88,6 +93,15 @@ def create_app(test_config=None):
         g.extension_id = None
         auth = request.headers.get("Authorization", "")
         origin = request.headers.get("Origin")
+        if request.path == "/api/operator/warning-reports":
+            key = app.config["REVIEW_KEY"]
+            if (
+                origin
+                or len(key) < 32
+                or not secrets.compare_digest(auth.encode(), ("Bearer " + key).encode())
+            ):
+                return api_error("Operator access required.", 401)
+            return None
         origin_id = extension_origin_id(origin)
         if request.method == "OPTIONS" and request.path.startswith("/api/"):
             if not origin_id:
@@ -296,9 +310,19 @@ def create_app(test_config=None):
     @app.get("/api/protection-profile")
     @authenticated
     def profile():
+        latest_message = (
+            get_db()
+            .execute(
+                "SELECT MAX(id) AS id FROM scans WHERE user_id=? AND kind='message'",
+                (g.user["id"],),
+            )
+            .fetchone()
+        )
         return jsonify(
+            message_context_revision=latest_message["id"],
             **app.extensions["detector"].profile(),
             account={"id": g.user["id"], "username": g.user["username"]},
+            reviewed_threats=reviewed_threats(ROOT, request.host.split(":")[0]),
         )
 
     @app.post("/api/scan")
@@ -325,6 +349,10 @@ def create_app(test_config=None):
             if old:
                 return jsonify(scan_dict(old))
         result = app.extensions["detector"].analyze(kind, data.get("input", ""))
+        if kind == "message":
+            result["message_verification"] = message_evidence(result["input"])
+        else:
+            match_message(result, get_db(), g.user["id"])
         try:
             saved = record_scan(
                 g.user["id"], result, "extension" if g.extension else "web", request_id
@@ -344,6 +372,92 @@ def create_app(test_config=None):
                 raise
             saved = scan_dict(old)
         return jsonify(saved), 201
+
+    @app.post("/api/warning-reports")
+    @authenticated
+    def report_warning():
+        data = body()
+        scan_id, note = data.get("scan_id"), data.get("note", "")
+        if type(scan_id) is not int or not 0 < scan_id <= 2147483647:
+            raise ValueError("Choose a scan to report.")
+        if not isinstance(note, str) or len(note) > 500 or "\x00" in note:
+            raise ValueError("Use up to 500 characters for your note.")
+        db = get_db()
+        with db:
+            report = db.execute(
+                "INSERT INTO warning_reports (scan_id,note) "
+                "SELECT id,? FROM scans WHERE id=? AND user_id=? AND kind='url' "
+                "AND status IN ('Suspicious','Dangerous') "
+                "ON CONFLICT (scan_id) DO NOTHING RETURNING id",
+                (note.strip(), scan_id, g.user["id"]),
+            ).fetchone()
+            if report:
+                return jsonify(ok=True), 201
+            existing = db.execute(
+                "SELECT 1 FROM warning_reports r JOIN scans s ON s.id=r.scan_id "
+                "WHERE s.id=? AND s.user_id=?",
+                (scan_id, g.user["id"]),
+            ).fetchone()
+        return jsonify(ok=True) if existing else api_error("Warning not found.", 404)
+
+    decisions = ("confirmed_false_positive", "dismissed")
+
+    def list_reports(state):
+        rows = get_db().execute(
+            "SELECT r.id,r.note,r.state,r.created_at,s.input,s.status,s.result FROM warning_reports r "
+            "JOIN scans s ON s.id=r.scan_id WHERE r.state=? ORDER BY r.id LIMIT 100",
+            (state,),
+        )
+        for row in rows:
+            output = dict(row)
+            output["model_version"] = json.loads(output.pop("result"))["model_version"]
+            yield output
+
+    def record_review(report_id, decision):
+        db = get_db()
+        with db:
+            updated = db.execute(
+                "UPDATE warning_reports SET state=? WHERE id=? AND state='pending'",
+                (decision, report_id),
+            )
+            return bool(updated.rowcount)
+
+    @app.route("/api/operator/warning-reports", methods=["GET", "PATCH"])
+    def operator_reports():
+        if request.method == "GET":
+            state = request.args.get("state", "pending")
+            if state not in ("pending", *decisions):
+                raise ValueError("Choose a valid report state.")
+            return jsonify(reports=list(list_reports(state)))
+        data = body()
+        report_id, decision = data.get("report_id"), data.get("decision")
+        if (
+            type(report_id) is not int
+            or not 0 < report_id <= 2147483647
+            or decision not in decisions
+        ):
+            raise ValueError("Choose a pending report and a valid decision.")
+        if not record_review(report_id, decision):
+            return api_error("Pending report not found.", 404)
+        return jsonify(ok=True)
+
+    @app.cli.command("review-warnings")
+    @click.option("--report-id", type=int)
+    @click.option("--decision", type=click.Choice(decisions))
+    @click.option(
+        "--state", type=click.Choice(("pending", *decisions)), default="pending"
+    )
+    def review_warnings(report_id, decision, state):
+        """Inspect pending reports or record an operator review."""
+        if (report_id is None) != (decision is None):
+            raise click.UsageError("Provide both --report-id and --decision.")
+        if report_id is not None:
+            if not record_review(report_id, decision):
+                raise click.ClickException("Pending report not found.")
+            click.echo("Review recorded.")
+            return
+        for output in list_reports(state):
+            click.echo(json.dumps(output))
 
     @app.post("/api/bulk")
     @authenticated

@@ -12,6 +12,9 @@ const COLORS = {
   Dangerous: "#c3594b",
   Unavailable: "#8a958e",
 };
+const CONTINUE_DELAY = 10_000;
+const CONTINUE_WINDOW = 15_000;
+const continuing = new Set();
 const TTL = 5 * 60 * 1000;
 const running = new Map();
 const pairingId = new URL(extension.runtime.getURL("")).hostname;
@@ -52,7 +55,7 @@ function versionLess(a, b) {
 async function request(path, config, options = {}) {
   const origin = backendURL(config.backend);
   const retryable = origin.startsWith("https:") &&
-    (!options.method || path === "/api/scan");
+    (!options.method || ["/api/scan", "/api/warning-reports"].includes(path));
   const original = retryable ? await settings() : null;
   const deadline = Date.now() + (retryable ? 90000 : 15000);
   do {
@@ -117,6 +120,81 @@ async function clearCached() {
     );
   }
 }
+let reviewedRuleUpdate = Promise.resolve();
+function refreshReviewedRules() {
+  const dnr = extension.declarativeNetRequest;
+  if (!dnr) return Promise.resolve();
+  // Serialize replacements so a disconnect or pause cannot leave an older set active.
+  reviewedRuleUpdate = reviewedRuleUpdate.catch(() => {}).then(async () => {
+    const config = await settings();
+    const saved = await extension.storage.session.get(["profile", "profileAccount"]);
+    const entries = config.enabled && config.token && saved.profileAccount === config.token
+      ? saved.profile?.reviewed_threats || []
+      : [];
+    const addRules = [];
+    for (const entry of entries.slice(0, 100)) {
+      try {
+        const url = new URL(entry.url);
+        if (!(Date.parse(entry.expires_at) > Date.now()) ||
+            !supported(url.href) || url.origin === backendURL(config.backend) ||
+            url.username || url.password || url.hash || url.href.length > 500 ||
+            config.allowlist.includes(url.hostname)) continue;
+        const escaped = url.href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        addRules.push({
+          id: addRules.length + 1,
+          action: { type: "block" },
+          condition: { regexFilter: "^" + escaped + "$", isUrlFilterCaseSensitive: true, resourceTypes: ["main_frame"] },
+        });
+      } catch {}
+    }
+    const previous = await dnr.getSessionRules();
+    await dnr.updateSessionRules({ removeRuleIds: previous.map((rule) => rule.id), addRules });
+  });
+  return reviewedRuleUpdate;
+}
+
+function localFormGuard(expectedURL) {
+  if (location.href !== expectedURL) return;
+  const fields = 'input[type="password"], input[autocomplete~="one-time-code"], ' +
+    'input[autocomplete~="cc-number"], input[autocomplete~="cc-csc"], input[autocomplete~="cc-exp"]';
+  const id = "phishguard-sensitive-form-warning";
+  const show = () => {
+    if (location.href !== expectedURL || !document.body || !document.querySelector(fields) ||
+        document.getElementById(id)) return;
+    const host = document.createElement("div");
+    host.id = id;
+    const shadow = host.attachShadow({ mode: "closed" });
+    const notice = document.createElement("aside");
+    notice.setAttribute("role", "alert");
+    notice.textContent = "AI PhishGuard: This link came from a message with an unverified destination. Verify the address before entering a password, security code, or card details.";
+    notice.style.cssText = "position:fixed;inset:0 0 auto;z-index:2147483647;padding:16px;background:#fff1dc;color:#542b0a;border-bottom:2px solid #92392d;font:16px/1.45 system-ui;box-shadow:0 3px 8px #0003";
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.style.cssText = "margin-left:12px;min-height:44px";
+    dismiss.addEventListener("click", () => host.remove());
+    notice.append(dismiss);
+    shadow.append(notice);
+    document.body.append(host);
+    observer.disconnect();
+  };
+  const observer = new MutationObserver(show);
+  observer.observe(document.documentElement, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["type", "autocomplete"],
+  });
+  setTimeout(() => observer.disconnect(), 60_000);
+  show();
+}
+
+async function armFormGuard(tabId, url, result) {
+  const context = result.linked_message;
+  if (!context || context.verified || !context.actions?.length || !extension.scripting) return;
+  try {
+    await extension.scripting.executeScript({ target: { tabId }, func: localFormGuard, args: [url] });
+  } catch {
+    // The browser may restrict injection on this page.
+  }
+}
 async function sync(config, force = false) {
   if (!config.token) return null;
   const saved = await extension.storage.session.get([
@@ -150,6 +228,7 @@ async function sync(config, force = false) {
     throw new Error("Account changed. Retry the scan.");
   if (
     saved.profile?.revision !== profile.revision ||
+    saved.profile?.message_context_revision !== profile.message_context_revision ||
     saved.profileAccount !== config.token
   )
     await clearCached();
@@ -159,6 +238,7 @@ async function sync(config, force = false) {
     profileAccount: config.token,
     syncError: "",
   });
+  await refreshReviewedRules().catch(() => {});
   return profile;
 }
 async function doScan(tabId, url, force = false, navigationId = "") {
@@ -199,6 +279,14 @@ async function doScan(tabId, url, force = false, navigationId = "") {
         error: "Account or protection settings changed during the scan.",
       };
     if (
+      !force && saved?.url === url && saved.account === config.token &&
+      saved.revision === profile.revision && saved.continueUntil > Date.now()
+    ) {
+      await extension.storage.session.remove(key);
+      await armFormGuard(tabId, url, saved.result);
+      return saved.result;
+    }
+    if (
       !force &&
       saved?.url === url &&
       saved.revision === profile.revision &&
@@ -206,6 +294,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       Date.now() - saved.at < TTL
     ) {
       await blockTab(tabId, url, saved, operationGeneration);
+      if (!saved.blockURL) await armFormGuard(tabId, url, saved.result);
       return saved.result;
     }
     await badge(
@@ -267,6 +356,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       `AI PhishGuard — ${result.status} (${result.score}/100)`,
     );
     await blockTab(tabId, url, entry, operationGeneration);
+    if (!entry.blockURL) await armFormGuard(tabId, url, result);
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -334,6 +424,7 @@ extension.tabs.onRemoved.addListener((tabId) => {
 });
 extension.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "protection-sync") return;
+  await refreshReviewedRules().catch(() => {});
   const config = await settings();
   // Avoid waking a free Render service while the browser is idle.
   if (!config.token || backendURL(config.backend).startsWith("https:")) return;
@@ -354,21 +445,72 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const blockedPage = extension.runtime.getURL("blocked.html");
   if (sender.id === extension.runtime.id && sender.tab &&
       sender.url?.split("#")[0] === blockedPage &&
-      ["GET_BLOCK", "LEAVE_BLOCK"].includes(message.type)) {
+      ["GET_BLOCK", "LEAVE_BLOCK", "CONTINUE_BLOCK", "REPORT_BLOCK"].includes(message.type)) {
+    const tabId = sender.tab.id;
+    const continuingBlock = message.type === "CONTINUE_BLOCK";
+    if (continuingBlock && continuing.has(tabId)) {
+      sendResponse({ error: "Continue is already in progress." });
+      return;
+    }
+    if (continuingBlock) continuing.add(tabId);
+    const generation = userGeneration;
     (async () => {
-      const tab = await extension.tabs.get(sender.tab.id);
-      if (!tab.url?.startsWith(blockedPage + "#")) return {};
+      const tab = await extension.tabs.get(tabId);
+      if (!tab.url?.startsWith(blockedPage + "#") ||
+          (tab.pendingUrl && tab.pendingUrl !== tab.url)) return {};
       if (message.type === "LEAVE_BLOCK") {
-        await extension.tabs.remove(tab.id);
+        await extension.tabs.remove(tabId);
         return { ok: true };
       }
-      const key = "tab:" + tab.id;
-      const entry = (await extension.storage.session.get(key))[key];
+      const key = "tab:" + tabId;
+      const stored = await extension.storage.session.get([key, "profile"]);
+      const entry = stored[key];
       const config = await settings();
-      return entry?.blockURL === tab.url && entry.account === config.token && config.enabled
-        ? { url: entry.url, result: entry.result }
-        : {};
-    })().then(sendResponse, () => sendResponse({}));
+      if (entry?.blockURL !== tab.url || entry.account !== config.token ||
+          entry.revision !== stored.profile?.revision ||
+          generation !== userGeneration || !config.enabled) return {};
+      if (message.type === "REPORT_BLOCK") {
+        if (message.page !== entry.blockURL || !Number.isInteger(entry.result.id)) return {};
+        return request("/api/warning-reports", config, {
+          method: "POST",
+          body: JSON.stringify({ scan_id: entry.result.id }),
+        });
+      }
+      if (!continuingBlock) {
+        if (!entry.unlockAt) {
+          entry.unlockAt = Date.now() + CONTINUE_DELAY;
+          await extension.storage.session.set({ [key]: entry });
+        }
+        return { url: entry.url, result: entry.result, unlockAt: entry.unlockAt };
+      }
+      if (message.page !== entry.blockURL) return {};
+      if (!entry.unlockAt || Date.now() < entry.unlockAt)
+        return { error: "Wait for the 10-second warning before continuing." };
+      const current = await extension.tabs.get(tabId);
+      if (current.url !== entry.blockURL ||
+          (current.pendingUrl && current.pendingUrl !== current.url) ||
+          generation !== userGeneration) return {};
+      await extension.storage.session.set({
+        [key]: { ...entry, continueUntil: Date.now() + CONTINUE_WINDOW },
+      });
+      const ready = await extension.tabs.get(tabId);
+      if (ready.url !== entry.blockURL ||
+          (ready.pendingUrl && ready.pendingUrl !== ready.url) ||
+          generation !== userGeneration) return {};
+      try {
+        await extension.tabs.update(tabId, { url: entry.url });
+      } catch (error) {
+        if (generation === userGeneration) {
+          const currentEntry = (await extension.storage.session.get(key))[key];
+          if (currentEntry?.blockURL === entry.blockURL)
+            await extension.storage.session.set({ [key]: entry });
+        }
+        throw error;
+      }
+      return { ok: true };
+    })().finally(() => {
+      if (continuingBlock) continuing.delete(tabId);
+    }).then(sendResponse, (error) => sendResponse({ error: error.message }));
     return true;
   }
   // Restrict account commands to the browser-verified extension popup URL.
@@ -433,12 +575,14 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await extension.storage.local.set({ token: "" });
       await clearCached();
       await extension.storage.session.clear();
+      await refreshReviewedRules();
       return { ok: true };
     }
     if (message.type === "SET_ENABLED") {
       userGeneration++;
       await extension.storage.local.set({ enabled: !!message.enabled });
       if (!message.enabled) await clearCached();
+      await refreshReviewedRules();
       return { ok: true };
     }
     if (message.type === "SET_ALLOWLIST") {
@@ -454,6 +598,7 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
       userGeneration++;
       await extension.storage.local.set({ allowlist: [...new Set(hosts)] });
       await clearCached();
+      await refreshReviewedRules();
       return { ok: true };
     }
     if (message.type === "SCAN_URL" || message.type === "GET_HISTORY") {

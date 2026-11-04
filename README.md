@@ -7,6 +7,8 @@ For hosted use, follow the [Render deployment guide](docs/RENDER.md).
 For Firefox Android, follow the [extension signing and phone setup guide](docs/EXTENSION.md).
 The follow-up model comparison is recorded in the [95% target experiment](docs/TARGET_EXPERIMENT.md).
 
+See [message verification, reviewed blocks and warning reports](docs/PROTECTION_FEATURES.md) for setup and demo cases.
+
 ## Features
 
 - URL and message analysis with a 0–100 risk index and Safe/Suspicious/Dangerous status.

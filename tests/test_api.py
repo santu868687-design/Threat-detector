@@ -250,3 +250,98 @@ def test_firefox_pairing_binds_token_to_install_origin(alice):
     assert client.get("/api/protection-profile", headers=headers).status_code == 200
     headers["Origin"] = "moz-extension://15cbba6e-838f-4f10-a37d-f2fedbe37525"
     assert client.get("/api/protection-profile", headers=headers).status_code == 401
+
+
+def test_message_verification_is_account_scoped(alice, bob):
+    client, csrf = alice
+    other, other_csrf = bob
+    suspicious = "https://indiapost.gov.in.example.org/pay"
+    response = client.post(
+        "/api/scan",
+        json={
+            "kind": "message",
+            "input": f"India Post: pay a fee at {suspicious}. Official site https://www.indiapost.gov.in",
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    evidence = response.json["message_verification"]
+    assert evidence["brand"] == "India Post"
+    assert evidence["actions"] == ["payment"]
+    assert [link["verified"] for link in evidence["links"]] == [False, True]
+    own = client.post(
+        "/api/scan", json={"input": suspicious}, headers={"X-CSRF-Token": csrf}
+    )
+    foreign = other.post(
+        "/api/scan", json={"input": suspicious}, headers={"X-CSRF-Token": other_csrf}
+    )
+    assert own.json["linked_message"]["brand"] == "India Post"
+    assert "linked_message" not in foreign.json
+
+
+def test_warning_reports_are_private_deduplicated_and_reviewable(app, alice, bob):
+    client, csrf = alice
+    other, other_csrf = bob
+    detector = app.extensions["detector"]
+    original = detector.analyze
+    detector.analyze = lambda kind, value: {
+        **original(kind, value),
+        "status": "Suspicious",
+    }
+    scan = client.post(
+        "/api/scan",
+        json={"input": "https://example.org"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    payload = {"scan_id": scan.json["id"], "note": "Test warning"}
+
+    def report(browser, token):
+        return browser.post(
+            "/api/warning-reports", json=payload, headers={"X-CSRF-Token": token}
+        )
+
+    assert report(other, other_csrf).status_code == 404
+    assert report(client, csrf).status_code == 201
+    assert report(client, csrf).status_code == 200
+    runner = app.test_cli_runner()
+    pending = runner.invoke(args=["review-warnings"])
+    assert pending.exit_code == 0
+    import json
+
+    row = json.loads(pending.output)
+    assert row["note"] == "Test warning"
+    review = runner.invoke(
+        args=[
+            "review-warnings",
+            "--report-id",
+            str(row["id"]),
+            "--decision",
+            "confirmed_false_positive",
+        ]
+    )
+    assert review.exit_code == 0
+    assert runner.invoke(args=["review-warnings"]).output == ""
+    confirmed = runner.invoke(
+        args=["review-warnings", "--state", "confirmed_false_positive"]
+    )
+    assert json.loads(confirmed.output)["state"] == "confirmed_false_positive"
+
+
+def test_operator_review_api_requires_its_own_key(app, alice):
+    client, _ = alice
+    route = "/api/operator/warning-reports"
+    app.config["REVIEW_KEY"] = "operator-test-key-" + "x" * 32
+    assert client.get(route).status_code == 401
+    headers = {"Authorization": "Bearer " + app.config["REVIEW_KEY"]}
+    assert client.get(route, headers=headers).json == {"reports": []}
+    assert (
+        client.get(
+            route, headers={**headers, "Origin": "https://example.org"}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.patch(
+            route, headers=headers, json={"report_id": 1, "decision": "dismissed"}
+        ).status_code
+        == 404
+    )

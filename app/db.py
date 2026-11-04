@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS scans (
  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
  UNIQUE(user_id,request_id));
 CREATE INDEX IF NOT EXISTS scans_user_date ON scans(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS warning_reports (
+ id INTEGER PRIMARY KEY,
+ scan_id INTEGER NOT NULL UNIQUE REFERENCES scans(id) ON DELETE CASCADE,
+ note TEXT NOT NULL,
+ state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','confirmed_false_positive','dismissed')),
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')));
 """
 
 

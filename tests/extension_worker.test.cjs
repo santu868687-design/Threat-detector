@@ -15,6 +15,7 @@ function environment() {
     session: {},
   };
   let handler, alarmHandler;
+  let rules = [];
   const badgeText = [],
     warnings = [],
     requests = [],
@@ -94,6 +95,10 @@ function environment() {
       },
       onRemoved: { addListener() {} },
     },
+    declarativeNetRequest: {
+      async getSessionRules() { return rules; },
+      async updateSessionRules({ addRules }) { rules = addRules; },
+    },
     scripting: {
       async executeScript(options) {
         scripts.push(options);
@@ -151,12 +156,13 @@ function environment() {
       },
     };
   };
-  vm.runInNewContext(code, {
+  let now = Date.now();
+  const runScan = vm.runInNewContext(code + "\nscan;", {
     chrome,
     fetch,
     URL,
     AbortSignal,
-    Date,
+    Date: class extends Date { static now() { return now; } },
     Map,
     crypto: webcrypto,
     console,
@@ -174,9 +180,12 @@ function environment() {
   return {
     stores,
     call,
+    getRules: () => rules,
     setColdResponses(n) { coldResponses = n; },
-    blockedDetails: () => new Promise((resolve) => handler(
-      { type: "GET_BLOCK" },
+    advance: (ms) => { now += ms; },
+    runScan,
+    blockedDetails: (type = "GET_BLOCK") => new Promise((resolve) => handler(
+      { type, page: currentUrl },
       { id: chrome.runtime.id, tab: { id: 1 }, url: currentUrl },
       resolve,
     )),
@@ -424,4 +433,59 @@ test("Render wake-up retries the scan with the same request ID and skips idle po
   assert.equal(attempts.length, 3);
   assert.ok(attempts.every(({ options }) => options.body === attempts[0].options.body));
   assert.ok(attempts.every(({ options }) => options.redirect === "error"));
+});
+
+test("Continue waits ten seconds and permits only one navigation in the blocked tab", async () => {
+  const e = environment();
+  const target = "https://example.com";
+  e.setResult({ status: "Dangerous", score: 95 });
+  await e.call({ type: "SCAN" });
+  const details = await e.blockedDetails();
+  assert.ok(details.unlockAt);
+  e.advance(9999);
+  assert.match((await e.blockedDetails("CONTINUE_BLOCK")).error, /10-second/);
+  assert.equal(e.warnings.length, 1);
+  e.advance(1);
+  assert.equal((await e.blockedDetails("CONTINUE_BLOCK")).ok, true);
+  assert.equal(e.warnings.at(-1).url, target);
+  await e.runScan(1, target, false, "continuation");
+  assert.equal(e.warnings.length, 2);
+  await e.runScan(1, target, false, "second-visit");
+  assert.match(e.warnings.at(-1).url, /blocked[.]html#/);
+});
+
+test("reviewed rules match an exact top-level URL and expire offline", async () => {
+  const e = environment();
+  const url = "https://example.org/Review?x=1";
+  e.setProfile({ reviewed_threats: [
+    { url, expires_at: new Date(Date.now() + 60_000).toISOString() },
+    { url: "https://example.org/expired", expires_at: "2000-01-01T00:00:00Z" },
+  ] });
+  await e.call({ type: "GET_STATE" });
+  assert.equal(e.getRules().length, 1);
+  const [rule] = e.getRules();
+  const match = new RegExp(rule.condition.regexFilter);
+  assert.equal(rule.action.type, "block");
+  assert.equal(rule.condition.resourceTypes[0], "main_frame");
+  assert.ok(match.test(url));
+  assert.ok(!match.test(url + "2"));
+  assert.ok(!match.test("https://example.org/review?x=1"));
+  e.advance(61_000);
+  e.setOffline(true);
+  await e.alarm();
+  assert.equal(e.getRules().length, 0);
+});
+
+test("a message-linked block arms the local form guard after the timed continuation", async () => {
+  const e = environment();
+  e.setResult({ status: "Dangerous", score: 95,
+    linked_message: { brand: "India Post", verified: false, actions: ["payment"] },
+  });
+  await e.call({ type: "SCAN" });
+  await e.blockedDetails();
+  e.advance(10_000);
+  assert.equal((await e.blockedDetails("CONTINUE_BLOCK")).ok, true);
+  await e.runScan(1, "https://example.com", false, "form-guard");
+  assert.equal(e.scripts.length, 1);
+  assert.equal(e.scripts[0].args[0], "https://example.com");
 });

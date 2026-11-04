@@ -41,6 +41,12 @@ function showResult(r) {
   const meta = node("p", "result-meta", r.score_meaning);
   meta.append(node("br"), `Model ${r.model_version} · policy ${r.policy_version}`);
   card.append(head, url, node("p", "", r.summary), flags, meta);
+  if (r.linked_message) {
+    const context = r.linked_message;
+    const brand = context.brand || "Unknown organization";
+    const destination = context.verified ? "listed organization domain" : "unverified destination";
+    card.append(node("p", "result-meta", `Linked message: ${brand} · ${destination}`));
+  }
   $("result").replaceChildren(card);
 }
 async function refresh() {

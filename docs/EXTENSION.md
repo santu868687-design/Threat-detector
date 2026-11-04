@@ -3,8 +3,9 @@
 AI PhishGuard opens a full-page interstitial when a supported top-level URL is
 classified as Suspicious or Dangerous. The page uses the extension's origin and
 shows the score, destination, and available warning signs. Close this tab leaves
-the page. For a trusted false positive, add its exact hostname to Site exceptions
-before reopening it. Pasted-link scans return a result without opening the site.
+the page. Continue anyway becomes available after a 10-second precaution screen
+and permits one navigation to that exact URL in the current tab. For a trusted
+false positive, you can also add its exact hostname to Site exceptions. Pasted-link scans return a result without opening the site.
 
 Live scans start at navigation commit and also run on single-page-app URL changes.
 The browser can begin loading the destination before the verdict. The classifier
@@ -16,6 +17,9 @@ threat patterns. Local installations poll every minute. Hosted installations
 refresh during use so the free service can sleep. A revision change or account
 switch removes cached scan details. The interstitial stays in place until you
 close it or navigate elsewhere.
+
+See [protection feature setup](PROTECTION_FEATURES.md) for message-linked
+form warnings, the reviewed URL list and operator report review.
 
 ## Chrome and Edge
 

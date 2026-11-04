@@ -19,8 +19,20 @@
       <p id="risk"></p>
       <p id="target"></p>
       <ul id="flags"></ul>
+      <p id="message-context"></p>
+      <div id="report-area" hidden>
+        <button id="report" type="button" aria-describedby="report-note">Report a wrong warning</button>
+        <p class="note" id="report-note">Shares this scan’s URL and verdict with the project operator.</p>
+      </div>
+      <p id="report-status" role="status"></p>
     </section>
     <button id="leave" type="button">Close this tab</button>
+    <section id="override" hidden aria-labelledby="precautions">
+      <h2 id="precautions">Before you continue</h2>
+      <p>Leave this site if you are unsure. If you continue, verify the address through a trusted source. Avoid signing in, sharing personal or payment information, downloading files, and granting permissions.</p>
+      <button id="continue" type="button" disabled aria-describedby="precautions">Continue anyway (10s)</button>
+      <p id="continue-status" role="status"></p>
+    </section>
     <p class="note">PhishGuard estimates risk from the URL. The page may have started loading before the decision.</p>
   </main>
 </body>

@@ -15,3 +15,11 @@ button { border: 0; border-radius: .65rem; padding: .8rem 1.15rem; min-height: 4
 button:focus-visible { outline: 3px solid #14654d; outline-offset: 4px; }
 .note { font-size: .9rem; color: #52685d; margin-bottom: 0; }
 @media (max-width: 400px) { button { width: 100%; } }
+
+#override h2 { margin: .25rem 0; font-size: 1.1rem; }
+#continue { margin-top: .75rem; color: #92392d; background: #fff; border: 1px solid #92392d; }
+#continue:disabled { opacity: .65; cursor: wait; }
+#continue-status:empty { display: none; }
+
+#report { margin-top: .5rem; background: transparent; color: #14654d; border: 1px solid #14654d; }
+#message-context:empty, #report-status:empty { display: none; }
