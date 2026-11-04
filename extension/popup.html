@@ -12,7 +12,7 @@
       <div class="shield">✓</div>
       <div>
         <h1>phishguard <sup>AI</sup></h1>
-        <small>YOUR LOCAL BROWSER WATCH</small>
+        <small>YOUR BROWSER WATCH</small>
       </div>
       <span id="connection" class="chip">Checking</span>
     </header>
@@ -24,8 +24,9 @@
           using this ID:
         </p>
         <code id="extension-id"></code>
+        <p>With a hosted server, scanned URLs and their query strings are sent to that server and stored in your account history.</p>
         <form id="pair-form">
-          <label for="backend">Local backend</label
+          <label for="backend">Detection server</label
           ><input id="backend" value="http://127.0.0.1:5000" required /><label
             for="token"
             >Pairing token</label
@@ -40,7 +41,7 @@
       <section id="protection" hidden>
         <div class="toggle-row">
           <div>
-            <strong>Live protection</strong><small>Scan after navigation</small>
+            <strong>Live protection</strong><small>Block flagged sites after a scan</small>
           </div>
           <label class="switch" for="enabled"
             ><input id="enabled" type="checkbox" /><span></span
@@ -85,6 +86,6 @@
       <p id="error" role="alert"></p>
       <p id="notice" role="status"></p>
     </main>
-    <footer>Local server required · Model estimates are not guarantees.</footer>
+    <footer>Free Render instances may take about a minute to wake.</footer>
   </body>
 </html>

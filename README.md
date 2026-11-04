@@ -1,7 +1,11 @@
 # AI PhishGuard
 
 A local college project for investigating phishing URLs and suspicious English
-messages. Includes a Flask dashboard and a Chrome/Edge Manifest V3 extension.
+messages. Includes a Flask dashboard and a Chrome, Edge and Firefox Manifest V3 extension.
+
+For hosted use, follow the [Render deployment guide](docs/RENDER.md).
+For Firefox Android, follow the [extension signing and phone setup guide](docs/EXTENSION.md).
+The follow-up model comparison is recorded in the [95% target experiment](docs/TARGET_EXPERIMENT.md).
 
 ## Features
 
@@ -10,7 +14,7 @@ messages. Includes a Flask dashboard and a Chrome/Edge Manifest V3 extension.
 - Registration/login, private per-user history, deletion, filters and CSV export.
 - Bulk URL analysis from pasted lines or UTF-8 CSV/TXT files.
 - User-scoped Chart.js analytics and an actual model-evaluation dashboard.
-- Extension popup, automatic after-navigation scans, warnings, site exceptions,
+- Extension popup, automatic URL scans, full-page blocking, site exceptions,
   revocable account pairing, and backend model/policy synchronization.
 
 ## Quick start on this computer
@@ -66,8 +70,8 @@ web app does not revoke an extension token; revoke it explicitly in the dashboar
 
 ## Automatic protection updates
 
-Every scan uses the backend's current model. The extension polls a versioned
-protection profile every minute while the browser runs. New model pointers,
+Every scan uses the backend's current model. The extension polls locally every
+minute and refreshes hosted profiles during use. New model pointers,
 thresholds, release metadata, or threat patterns change the revision and invalidate
 cached results. Model artifacts switch through atomic pointer files.
 

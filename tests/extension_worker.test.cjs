@@ -30,6 +30,7 @@ function environment() {
     policy_version: "1.0.0",
   };
   let offline = false;
+  let coldResponses = 0;
   let historyRows = [];
   const storage = (area) => ({
     async get(keys) {
@@ -87,8 +88,9 @@ function environment() {
       async query() {
         return [{ id: 1, url: "https://example.com" }];
       },
-      async sendMessage(id, m) {
-        warnings.push(m);
+      async update(id, options) {
+        warnings.push({ id, url: options.url });
+        currentUrl = options.url;
       },
       onRemoved: { addListener() {} },
     },
@@ -109,13 +111,17 @@ function environment() {
       },
     },
     webNavigation: {
-      onCompleted: { addListener() {} },
+      onCommitted: { addListener() {} },
       onHistoryStateUpdated: { addListener() {} },
     },
   };
   const fetch = async (url, options) => {
     requests.push({ url, options });
     if (offline) throw new TypeError("Failed to fetch");
+    if (coldResponses > 0) {
+      coldResponses--;
+      return { ok: false, status: 503, json: async () => { throw new Error("HTML"); } };
+    }
     return {
       ok: true,
       async json() {
@@ -155,6 +161,7 @@ function environment() {
     crypto: webcrypto,
     console,
     structuredClone,
+    setTimeout: (callback) => queueMicrotask(callback),
   });
   const call = (message) =>
     new Promise((resolve) =>
@@ -167,6 +174,12 @@ function environment() {
   return {
     stores,
     call,
+    setColdResponses(n) { coldResponses = n; },
+    blockedDetails: () => new Promise((resolve) => handler(
+      { type: "GET_BLOCK" },
+      { id: chrome.runtime.id, tab: { id: 1 }, url: currentUrl },
+      resolve,
+    )),
     requests,
     scripts,
     warnings,
@@ -222,7 +235,6 @@ test("profile revision update invalidates old tab results and rescans", async ()
   await e.alarm();
   assert.equal(e.stores.session.profile.revision, "rev2");
   assert.equal(e.stores.session["tab:1"].result.revision, "rev2");
-  assert.ok(e.warnings.some((w) => w.type === "PHISHGUARD_CLEAR"));
 });
 test("backend outage clears cached results, never reports Safe", async () => {
   const e = environment();
@@ -308,7 +320,7 @@ test("incompatible API version fails safely", async () => {
   assert.equal(e.stores.session["tab:1"], undefined);
 });
 
-test("dangerous result injects a warning into the matching tab", async () => {
+test("dangerous result replaces the matching tab with a private block page", async () => {
   const e = environment();
   e.setResult({
     status: "Dangerous",
@@ -319,11 +331,10 @@ test("dangerous result injects a warning into the matching tab", async () => {
   const result = await e.call({ type: "SCAN" });
   assert.equal(result.status, "Dangerous");
   assert.equal(e.badgeText.at(-1), "!");
-  assert.equal(e.scripts.length, 1);
-  assert.equal(e.scripts[0].target.tabId, 1);
-  const warning = e.warnings.find((w) => w.type === "PHISHGUARD_WARNING");
-  assert.ok(warning);
-  assert.equal(warning.result.flags.length, 2);
+  assert.equal(e.warnings.length, 1);
+  assert.equal(e.warnings[0].id, 1);
+  assert.match(e.warnings[0].url, /blocked\.html#[0-9a-f-]+$/);
+  assert.ok(!e.warnings[0].url.includes("example.com"));
 });
 test("navigation change prevents a delayed warning and cached result", async () => {
   const e = environment();
@@ -331,7 +342,7 @@ test("navigation change prevents a delayed warning and cached result", async () 
   e.setCurrentUrl("https://other.example");
   const result = await e.call({ type: "SCAN" });
   assert.match(result.error, /Page changed/);
-  assert.equal(e.scripts.length, 0);
+  assert.equal(e.warnings.length, 0);
   assert.equal(e.stores.session["tab:1"], undefined);
 });
 test("disconnect during pending cache write cannot return previous-account result", async () => {
@@ -366,7 +377,7 @@ test("pasted-link scan sends URL as local API data without opening or warning on
   assert.ok(
     e.requests.every((r) => r.url.startsWith("http://127.0.0.1:5000/")),
   );
-  assert.equal(e.scripts.length, 0);
+  assert.equal(e.warnings.length, 0);
   assert.equal(e.stores.session["tab:1"], undefined);
 });
 test("recent history is fetched under the paired token with a URL-only filter", async () => {
@@ -388,4 +399,29 @@ test("history response cannot cross an account disconnect", async () => {
   const result = await e.call({ type: "GET_HISTORY" });
   assert.match(result.error, /Account changed/);
   assert.equal(result.scans, undefined);
+});
+
+test("Suspicious also blocks, and an account switch removes the block details", async () => {
+  const e = environment();
+  e.setResult({ status: "Suspicious", score: 40 });
+  await e.call({ type: "SCAN" });
+  assert.match(e.warnings[0].url, /blocked[.]html#/);
+  assert.equal((await e.blockedDetails()).result.status, "Suspicious");
+  await e.call({ type: "DISCONNECT" });
+  assert.equal((await e.blockedDetails()).result, undefined);
+});
+
+test("Render wake-up retries the scan with the same request ID and skips idle polling", async () => {
+  const e = environment();
+  e.stores.local.backend = "https://phishguard-test.onrender.com";
+  await e.call({ type: "GET_STATE" });
+  const before = e.requests.length;
+  await e.alarm();
+  assert.equal(e.requests.length, before);
+  e.setColdResponses(2);
+  assert.equal((await e.call({ type: "SCAN" })).status, "Safe");
+  const attempts = e.requests.slice(before);
+  assert.equal(attempts.length, 3);
+  assert.ok(attempts.every(({ options }) => options.body === attempts[0].options.body));
+  assert.ok(attempts.every(({ options }) => options.redirect === "error"));
 });

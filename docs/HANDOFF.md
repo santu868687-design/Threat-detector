@@ -123,3 +123,19 @@ node --test tests/*.test.cjs
 .\.venv\Scripts\python.exe scripts/package_project.py
 .\.venv\Scripts\python.exe scripts/verify_bundle.py
 ```
+
+## Follow-up release on 4 November 2026
+
+App 1.3.0 and extension 1.2.0 add full-page URL blocking, Render configuration,
+and a responsive Firefox Android build. See RENDER.md and EXTENSION.md for
+setup. The local PostgreSQL smoke test exercised hosted login, secure cookies,
+Firefox pairing, retry deduplication, analytics, export and restart persistence.
+The hosted service still needs its first deployment and live cold-start check.
+
+The unsigned Firefox ZIP is ready for Mozilla unlisted signing. Its web-ext
+lint reported zero errors, warnings or notices. The warning and popup layouts
+fit a 360 px viewport. Native Android installation and extension blocking
+remain device checks.
+
+The follow-up 95% experiment retained both released models. The protocol and
+results are in TARGET_EXPERIMENT.md and TARGET_EXPERIMENT.json.

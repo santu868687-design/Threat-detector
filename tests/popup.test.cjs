@@ -19,40 +19,25 @@ async function environment() {
   const fields = new Map(),
     calls = [],
     opened = [];
+  const makeNode = (tag) => ({
+    tag,
+    children: [],
+    value: "",
+    hidden: false,
+    open: false,
+    events: {},
+    dataset: {},
+    classList: { add() {} },
+    addEventListener(name, handler) { this.events[name] = handler; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    get textContent() {
+      return this.children.map((child) => typeof child === "string" ? child : child.textContent).join("");
+    },
+    set textContent(value) { this.children = [String(value ?? "")]; },
+  });
   const element = (id) => {
-    if (!fields.has(id)) {
-      let text = "",
-        markup = "";
-      const field = {
-        id,
-        value: "",
-        hidden: false,
-        open: false,
-        checked: false,
-        disabled: false,
-        events: {},
-        addEventListener(name, handler) {
-          this.events[name] = handler;
-        },
-      };
-      Object.defineProperties(field, {
-        textContent: {
-          get: () => text,
-          set: (v) => {
-            text = String(v);
-            markup = "";
-          },
-        },
-        innerHTML: {
-          get: () => markup,
-          set: (v) => {
-            markup = String(v);
-            text = "";
-          },
-        },
-      });
-      fields.set(id, field);
-    }
+    if (!fields.has(id)) fields.set(id, makeNode("fixture"));
     return fields.get(id);
   };
   const state = {
@@ -79,7 +64,7 @@ async function environment() {
         ? { scans: [scan] }
         : scan;
   const context = {
-    document: { getElementById: element },
+    document: { getElementById: element, createElement: makeNode },
     chrome: {
       runtime: {
         async sendMessage(message) {
@@ -120,7 +105,7 @@ test("pasted link is analyzed without opening it and result identifies its URL",
   assert.equal(e.calls.at(-1).type, "SCAN_URL");
   assert.equal(e.calls.at(-1).url, "https://different.example");
   assert.equal(e.opened.length, 0);
-  assert.match(e.element("result").innerHTML, /https:\/\/different.example/);
+  assert.match(e.element("result").textContent, /https:\/\/different.example/);
 });
 test("result renderer escapes scanned input and warning text", async () => {
   const e = await environment();
@@ -129,11 +114,13 @@ test("result renderer escapes scanned input and warning text", async () => {
     input: "https://example.com/<svg/onload=alert(1)>",
     flags: ["<script>bad</script>"],
   });
-  const markup = e.element("result").innerHTML;
-  assert.ok(!markup.includes("<svg"));
-  assert.ok(!markup.includes("<script>"));
-  assert.ok(markup.includes("&lt;svg"));
-  assert.ok(markup.includes("&lt;script&gt;"));
+  const result = e.element("result");
+  assert.ok(result.textContent.includes("<svg/onload=alert(1)>"));
+  assert.ok(result.textContent.includes("<script>bad</script>"));
+  const walk = (node) => typeof node === "string" ? [] :
+    [node.tag, ...node.children.flatMap(walk)];
+  assert.ok(!walk(result).includes("svg"));
+  assert.ok(!walk(result).includes("script"));
 });
 test("saved result and URL history are cleared when the account resets", async () => {
   const e = await environment();
@@ -141,11 +128,11 @@ test("saved result and URL history are cleared when the account resets", async (
   e.element("recent-list").events.click({
     target: { closest: () => ({ dataset: { scanId: "7" } }) },
   });
-  assert.ok(e.element("result").innerHTML.includes("https://example.com"));
+  assert.ok(e.element("result").textContent.includes("https://example.com"));
   e.element("manual-url").value = "private-input";
   e.resetPrivatePopup();
-  assert.equal(e.element("result").innerHTML, "");
-  assert.equal(e.element("recent-list").innerHTML, "");
+  assert.equal(e.element("result").textContent, "");
+  assert.equal(e.element("recent-list").textContent, "");
   assert.equal(e.element("manual-url").value, "");
 });
 test("late history response cannot render a previous account record", async () => {
@@ -162,13 +149,13 @@ test("late history response cannot render a previous account record", async () =
   release({ scans: [{ ...scan, input: "private-previous-account.example" }] });
   await pending;
   assert.ok(
-    !e.element("recent-list").innerHTML.includes("private-previous-account"),
+    !e.element("recent-list").textContent.includes("private-previous-account"),
   );
   assert.match(e.element("recent-list").textContent, /Account changed/);
 });
 test("display rounding preserves the Suspicious boundary below 70", async () => {
   const e = await environment();
   e.showResult({ ...scan, score: 69.99, status: "Suspicious" });
-  assert.match(e.element("result").innerHTML, /69\.99/);
-  assert.ok(!e.element("result").innerHTML.includes("70.0"));
+  assert.match(e.element("result").textContent, /69\.99/);
+  assert.ok(!e.element("result").textContent.includes("70.0"));
 });

@@ -7,7 +7,7 @@ verification status and remaining work. Runtime is local Windows only.
 
 ```mermaid
 flowchart LR
-    W[Web dashboard] --> A[Flask API on loopback]
+    W[Web dashboard] --> A[Flask API on loopback or Render]
     E[Chrome / Edge extension] --> A
     A --> U[Authentication and user scope]
     U --> S[Scan service]
@@ -41,7 +41,7 @@ extension/
   manifest.json        Manifest V3 permissions and entry points
   background.js        Navigation handling and API requests
   popup.html/css/js    Manual/current-tab scan and pairing UI
-  warning.js           Isolated warning when page injection is permitted
+  blocked.html         Extension-owned interstitial for flagged URLs
 config/                Versioned patterns and release compatibility metadata
 ml/                    Dataset preparation, training, evaluation
 data/                  Dataset manifests and ignored raw/processed inputs
@@ -90,18 +90,15 @@ scam recognition.
 
 ## Extension behavior
 
-Observe top-level HTTP/HTTPS navigation, debounce duplicate events, and submit
-the URL to the local API under the paired user. Show returned status in the popup
-and a visible warning for dangerous results. Warn after navigation; this design
-does not promise to prevent the initial page load. Cache reuse must be bounded
-and keyed to model/policy versions; cached display is not a new history record.
-The extension polls the protection profile every minute, invalidates stale results,
-and refuses incompatible API/minimum-extension versions. See docs/SYNCHRONIZATION.md.
+Observe top-level HTTP/HTTPS navigation at commit and on SPA URL changes.
+Submit the URL under the paired user. A Suspicious or Dangerous verdict
+replaces the current tab with an extension-owned block page. Recheck the
+tab URL and account immediately before replacement. Initial page loading
+can precede the verdict. Backend errors leave the current URL unclassified.
 
-Provide protection enable/disable, user-managed site exceptions, and clear
-unpaired/backend-unavailable states. Internal browser pages and restricted pages
-are unsupported for warning injection; use popup/badge status where possible.
-Recheck tab identity and current URL before displaying delayed scan results.
+Cache results by tab, URL, pairing and protection revision. Local mode
+polls once per minute. Hosted mode refreshes during use. Browser internal
+pages, the active backend and configured site exceptions are skipped.
 
 ## Local operation and limits
 
@@ -114,3 +111,9 @@ before display.
 Dashboard and charts are user-scoped. Count completed scan records, label URL and
 message totals separately, and exclude validation errors from security classes.
 Automatic navigation repeats should not inflate counts for the same navigation.
+
+## Hosted service and mobile extension
+
+Render runs the same Flask app with Gunicorn and PostgreSQL. Local runs use
+SQLite. The Firefox build uses a background script and the same scan, history,
+pairing and block page code. See docs/RENDER.md and docs/EXTENSION.md.

@@ -2,38 +2,66 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import secrets
 import sqlite3
 import threading
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT_ORIGIN = re.compile(r"^chrome-extension://([a-p]{32})$")
+CHROME_ID = r"[a-p]{32}"
+FIREFOX_ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+EXT_ID = re.compile(f"(?:{CHROME_ID}|{FIREFOX_ID})")
+EXT_ORIGIN = re.compile(
+    f"(?:chrome-extension://({CHROME_ID})|moz-extension://({FIREFOX_ID}))"
+)
+
+
+def extension_origin_id(origin):
+    match = EXT_ORIGIN.fullmatch(origin or "")
+    return (match[1] or match[2]) if match else None
 
 
 def create_app(test_config=None):
     app = Flask(__name__, instance_path=str(ROOT / "instance"))
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-    secret_path = Path(app.instance_path) / "secret.key"
-    if not secret_path.exists():
-        try:
-            with secret_path.open("x") as f:
-                f.write(secrets.token_hex(32))
-        except FileExistsError:
-            pass
+    hosted = os.environ.get("PHISHGUARD_HOSTED") == "1"
+    public_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+    secret = os.environ.get("PHISHGUARD_SECRET_KEY")
+    database_url = os.environ.get("DATABASE_URL") if hosted else None
+    if hosted:
+        if not public_host or not database_url or not secret or len(secret) < 32:
+            raise RuntimeError(
+                "Hosted mode requires a public host, database URL and strong secret."
+            )
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
+    else:
+        secret_path = Path(app.instance_path) / "secret.key"
+        if not secret_path.exists():
+            try:
+                with secret_path.open("x") as f:
+                    f.write(secrets.token_hex(32))
+            except FileExistsError:
+                pass
+        secret = secret_path.read_text().strip()
     app.config.update(
-        SECRET_KEY=secret_path.read_text().strip(),
+        SECRET_KEY=secret,
+        DATABASE_URL=database_url,
+        TRUSTED_HOSTS=[public_host] if hosted else ["localhost", "127.0.0.1"],
+        SESSION_COOKIE_SECURE=hosted,
+        HOSTED=hosted,
         DATABASE=str(ROOT / "instance" / "phishguard.sqlite3"),
         MAX_CONTENT_LENGTH=1024 * 1024,
         MAX_BULK_URLS=100,
@@ -55,23 +83,20 @@ def create_app(test_config=None):
 
     @app.before_request
     def identity_and_origin():
-        # Loopback service is not a public deployment; reject DNS rebinding hosts.
-        if request.host.split(":")[0] not in ("localhost", "127.0.0.1"):
-            return api_error("This application accepts loopback hosts only.", 403)
         g.user = None
         g.extension = False
         g.extension_id = None
         auth = request.headers.get("Authorization", "")
         origin = request.headers.get("Origin")
-        origin_match = EXT_ORIGIN.fullmatch(origin or "")
+        origin_id = extension_origin_id(origin)
         if request.method == "OPTIONS" and request.path.startswith("/api/"):
-            if not origin_match:
+            if not origin_id:
                 return api_error("Origin is not permitted.", 403)
             known = (
                 get_db()
                 .execute(
                     "SELECT 1 FROM extension_tokens WHERE extension_id=? LIMIT 1",
-                    (origin_match[1],),
+                    (origin_id,),
                 )
                 .fetchone()
             )
@@ -96,7 +121,7 @@ def create_app(test_config=None):
             if (
                 not row
                 or ext_id != row["extension_id"]
-                or (origin and origin != "chrome-extension://" + ext_id)
+                or (origin and origin_id != ext_id)
             ):
                 return api_error("Extension pairing is invalid or revoked.", 401)
             g.user, g.extension, g.extension_id = dict(row), True, ext_id
@@ -131,13 +156,13 @@ def create_app(test_config=None):
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         )
         origin = request.headers.get("Origin", "")
-        match = EXT_ORIGIN.fullmatch(origin)
-        if match:
+        origin_id = extension_origin_id(origin)
+        if origin_id:
             known = (
                 get_db()
                 .execute(
                     "SELECT 1 FROM extension_tokens WHERE extension_id=? LIMIT 1",
-                    (match[1],),
+                    (origin_id,),
                 )
                 .fetchone()
             )
@@ -196,7 +221,7 @@ def create_app(test_config=None):
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", hosted=app.config["HOSTED"])
 
     @app.get("/api/session")
     def current_session():
@@ -243,15 +268,15 @@ def create_app(test_config=None):
             try:
                 with db:
                     cur = db.execute(
-                        "INSERT INTO users (username,password_hash) VALUES (?,?)",
+                        "INSERT INTO users (username,password_hash) VALUES (?,?) RETURNING id",
                         (username, generate_password_hash(password)),
                     )
-                user = {"id": cur.lastrowid, "username": username}
+                    user = {"id": cur.fetchone()["id"], "username": username}
             except sqlite3.IntegrityError:
                 return api_error("That username is already registered.", 409)
         else:
             row = db.execute(
-                "SELECT * FROM users WHERE username=?", (username,)
+                "SELECT * FROM users WHERE lower(username)=lower(?)", (username,)
             ).fetchone()
             if not row or not check_password_hash(row["password_hash"], password):
                 return api_error("Incorrect username or password.", 401)
@@ -262,6 +287,11 @@ def create_app(test_config=None):
         session.update(user_id=user["id"], csrf_token=secrets.token_hex(24))
         session.permanent = True
         return jsonify(user=user, csrf_token=session["csrf_token"])
+
+    @app.get("/healthz")
+    def health():
+        get_db().execute("SELECT 1")
+        return jsonify(ok=True)
 
     @app.get("/api/protection-profile")
     @authenticated
@@ -407,8 +437,8 @@ def create_app(test_config=None):
         )
         count = (
             get_db()
-            .execute(f"SELECT COUNT(*) FROM scans WHERE {where}", params)
-            .fetchone()[0]
+            .execute(f"SELECT COUNT(*) AS total FROM scans WHERE {where}", params)
+            .fetchone()["total"]
         )
         return jsonify(
             scans=[scan_dict(r) for r in rows], total=count, page=page, page_size=20
@@ -494,8 +524,8 @@ def create_app(test_config=None):
         trend = [
             dict(r)
             for r in db.execute(
-                "SELECT substr(created_at,1,10) AS day,status,COUNT(*) AS count FROM scans WHERE user_id=? AND created_at>=strftime('%Y-%m-%d','now','-13 days') GROUP BY day,status ORDER BY day",
-                (uid,),
+                "SELECT substr(created_at,1,10) AS day,status,COUNT(*) AS count FROM scans WHERE user_id=? AND created_at>=? GROUP BY day,status ORDER BY day",
+                (uid, (datetime.now(UTC).date() - timedelta(days=13)).isoformat()),
             )
         ]
         return jsonify(
@@ -531,17 +561,16 @@ def create_app(test_config=None):
                 )
             return jsonify(ok=True)
         ext_id = body().get("extension_id", "")
-        if not isinstance(ext_id, str) or not re.fullmatch(r"[a-p]{32}", ext_id):
-            raise ValueError(
-                "Paste the 32-letter extension ID from its popup or browser extension page."
-            )
+        if not isinstance(ext_id, str) or not EXT_ID.fullmatch(ext_id):
+            raise ValueError("Paste the pairing ID shown in the extension popup.")
         token = secrets.token_urlsafe(32)
         with db:
             cur = db.execute(
-                "INSERT INTO extension_tokens(user_id,token_hash,extension_id) VALUES(?,?,?)",
+                "INSERT INTO extension_tokens(user_id,token_hash,extension_id) VALUES(?,?,?) RETURNING id",
                 (uid, hashlib.sha256(token.encode()).hexdigest(), ext_id),
             )
-        return jsonify(id=cur.lastrowid, token=token, extension_id=ext_id), 201
+            token_id = cur.fetchone()["id"]
+        return jsonify(id=token_id, token=token, extension_id=ext_id), 201
 
     @app.get("/api/model-report")
     @authenticated

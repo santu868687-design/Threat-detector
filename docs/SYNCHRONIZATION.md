@@ -21,12 +21,11 @@ The revision also includes a backend source-build fingerprint captured at server
 startup, so a backend code update plus restart invalidates extension caches even
 if the human-readable application version was not changed.
 
-The extension refreshes this profile at most once per minute during normal scans
-and uses a one-minute browser alarm for background checks. On revision change it
-clears cached tab results and stale warnings, then scans up to 20 open supported
-tabs when protection is enabled. Other tabs receive current analysis on their next
-navigation/manual scan. Browser sleep, suspension, or a stopped local server can
-delay checks; this is not an instantaneous push channel.
+Normal scans cache the profile for up to one minute. The browser alarm polls
+local backends and rescans up to 20 open tabs on a revision change. Hosted
+backends refresh during use, which allows the free Render service to sleep.
+A changed revision clears cached details. A block page already shown stays
+in the tab until the user leaves it.
 
 ## Model publication
 

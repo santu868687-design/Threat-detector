@@ -1,4 +1,5 @@
 "use strict";
+const extension = globalThis.browser ?? globalThis.chrome;
 const DEFAULTS = {
   backend: "http://127.0.0.1:5000",
   token: "",
@@ -13,24 +14,20 @@ const COLORS = {
 };
 const TTL = 5 * 60 * 1000;
 const running = new Map();
+const pairingId = new URL(extension.runtime.getURL("")).hostname;
 let userGeneration = 0;
 const settings = async () => ({
   ...DEFAULTS,
-  ...(await chrome.storage.local.get(Object.keys(DEFAULTS))),
+  ...(await extension.storage.local.get(Object.keys(DEFAULTS))),
 });
 function backendURL(value) {
   const u = new URL(value);
-  if (
-    u.protocol !== "http:" ||
-    !["127.0.0.1", "localhost"].includes(u.hostname) ||
-    u.port !== "5000" ||
-    u.username ||
-    u.password ||
-    u.pathname !== "/" ||
-    u.search ||
-    u.hash
-  )
-    throw new Error("Use http://127.0.0.1:5000 or http://localhost:5000.");
+  const local = u.protocol === "http:" && ["127.0.0.1", "localhost"].includes(u.hostname) &&
+    u.port === "5000";
+  const hosted = u.protocol === "https:" && /^[a-z0-9-]+\.onrender\.com$/.test(u.hostname) &&
+    !u.port;
+  if ((!local && !hosted) || u.username || u.password || u.pathname !== "/" || u.search || u.hash)
+    throw new Error("Enter a Render HTTPS origin or http://127.0.0.1:5000.");
   return u.origin;
 }
 function supported(url) {
@@ -53,38 +50,63 @@ function versionLess(a, b) {
   return false;
 }
 async function request(path, config, options = {}) {
-  const response = await fetch(backendURL(config.backend) + path, {
-    ...options,
-    headers: {
-      Authorization: "Bearer " + config.token,
-      "X-Extension-ID": chrome.runtime.id,
-      "Content-Type": "application/json",
-    },
-    credentials: "omit",
-    signal: AbortSignal.timeout(15000),
-  });
-  const data = await response
-    .json()
-    .catch(() => ({ error: "Unexpected response from local backend." }));
-  if (!response.ok) throw new Error(data.error || "Local API request failed.");
-  return data;
+  const origin = backendURL(config.backend);
+  const retryable = origin.startsWith("https:") &&
+    (!options.method || path === "/api/scan");
+  const original = retryable ? await settings() : null;
+  const deadline = Date.now() + (retryable ? 90000 : 15000);
+  do {
+    let response;
+    try {
+      response = await fetch(origin + path, {
+        ...options,
+        headers: {
+          Authorization: "Bearer " + config.token,
+          "X-Extension-ID": pairingId,
+          "Content-Type": "application/json",
+        },
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(Math.min(12000, Math.max(1, deadline - Date.now()))),
+      });
+    } catch (error) {
+      if (!retryable) throw error;
+    }
+    if (response) {
+      const data = await response.json().catch(() => null);
+      if (response.ok && data) return data;
+      if (data?.error && ![502, 503, 504].includes(response.status))
+        throw new Error(data.error);
+      if (!retryable || (!response.ok && ![502, 503, 504].includes(response.status)))
+        throw new Error(data?.error || "Unexpected response from the detection server.");
+    }
+    const wait = Math.min(3000, deadline - Date.now());
+    if (wait <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const latest = await settings();
+    if (latest.token !== original.token || latest.backend !== original.backend)
+      throw new Error("Pairing changed while waiting for the server.");
+  } while (Date.now() < deadline);
+  throw new Error("The Render server is still waking or unavailable. Try again shortly.");
 }
 async function badge(tabId, text, color, title) {
   try {
-    await chrome.action.setBadgeText({ tabId, text });
-    await chrome.action.setBadgeBackgroundColor({ tabId, color });
-    await chrome.action.setTitle({ tabId, title });
+    await extension.action.setBadgeText({ tabId, text });
+    await extension.action.setBadgeBackgroundColor({ tabId, color });
+    await extension.action.setTitle({ tabId, title });
   } catch {}
 }
-async function removeWarning(tabId) {
-  try {
-    await chrome.tabs.sendMessage(tabId, { type: "PHISHGUARD_CLEAR" });
-  } catch {}
+async function blockTab(tabId, url, entry, generation) {
+  if (!entry.blockURL) return;
+  const current = await extension.tabs.get(tabId);
+  if (current.url === url && (!current.pendingUrl || current.pendingUrl === url) &&
+      generation === userGeneration)
+    await extension.tabs.update(tabId, { url: entry.blockURL });
 }
 async function clearCached() {
-  const cached = await chrome.storage.session.get(null);
+  const cached = await extension.storage.session.get(null);
   const keys = Object.keys(cached).filter((k) => k.startsWith("tab:"));
-  if (keys.length) await chrome.storage.session.remove(keys);
+  if (keys.length) await extension.storage.session.remove(keys);
   for (const key of keys) {
     const id = Number(key.slice(4));
     await badge(
@@ -93,12 +115,11 @@ async function clearCached() {
       COLORS.Unavailable,
       "AI PhishGuard — checking protection",
     );
-    await removeWarning(id);
   }
 }
 async function sync(config, force = false) {
   if (!config.token) return null;
-  const saved = await chrome.storage.session.get([
+  const saved = await extension.storage.session.get([
     "profile",
     "profileAt",
     "profileAccount",
@@ -117,7 +138,7 @@ async function sync(config, force = false) {
   if (
     profile.minimum_extension_version &&
     versionLess(
-      chrome.runtime.getManifest().version,
+      extension.runtime.getManifest().version,
       profile.minimum_extension_version,
     )
   )
@@ -132,7 +153,7 @@ async function sync(config, force = false) {
     saved.profileAccount !== config.token
   )
     await clearCached();
-  await chrome.storage.session.set({
+  await extension.storage.session.set({
     profile,
     profileAt: Date.now(),
     profileAccount: config.token,
@@ -146,7 +167,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
   if (!config.token)
     return { error: "Pair the extension with your dashboard account first." };
   if (!config.enabled && !force) return { error: "Live protection is paused." };
-  if (!supported(url)) {
+  if (!supported(url) || new URL(url).origin === backendURL(config.backend)) {
     await badge(
       tabId,
       "",
@@ -165,15 +186,14 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       COLORS.Unavailable,
       "AI PhishGuard — site exception",
     );
-    await removeWarning(tabId);
     return { error: "This hostname is in your site exceptions." };
   }
   try {
     const profile = await sync(config);
     if (!profile.models.url)
-      throw new Error("The local URL model has not been trained.");
+      throw new Error("The URL model is unavailable.");
     const key = "tab:" + tabId;
-    const saved = (await chrome.storage.session.get(key))[key];
+    const saved = (await extension.storage.session.get(key))[key];
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -185,6 +205,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       saved.account === config.token &&
       Date.now() - saved.at < TTL
     ) {
+      await blockTab(tabId, url, saved, operationGeneration);
       return saved.result;
     }
     await badge(
@@ -205,29 +226,32 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       return { error: "Account changed during the scan." };
     if (!force && (!latest.enabled || latest.allowlist.includes(host)))
       return { error: "Protection settings changed during the scan." };
-    let currentProfile = (await chrome.storage.session.get("profile")).profile;
+    let currentProfile = (await extension.storage.session.get("profile")).profile;
     if (currentProfile?.revision !== result.revision)
       currentProfile = await sync(config, true);
     if (currentProfile?.revision !== result.revision)
       return {
         error: "Protection updated during the scan. Please scan again.",
       };
-    const current = await chrome.tabs.get(tabId);
+    const current = await extension.tabs.get(tabId);
     if (current.url !== url)
       return { error: "Page changed during the scan. Scan the current page." };
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
       };
-    await chrome.storage.session.set({
-      [key]: {
-        url,
-        result,
-        revision: result.revision,
-        at: Date.now(),
-        account: config.token,
-      },
-    });
+    const entry = {
+      url,
+      result,
+      revision: result.revision,
+      at: Date.now(),
+      account: config.token,
+      blockURL: latest.enabled && !latest.allowlist.includes(host) &&
+        ["Suspicious", "Dangerous"].includes(result.status)
+        ? extension.runtime.getURL("blocked.html") + "#" + crypto.randomUUID()
+        : null,
+    };
+    await extension.storage.session.set({ [key]: entry });
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -242,34 +266,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       COLORS[result.status],
       `AI PhishGuard — ${result.status} (${result.score}/100)`,
     );
-    if (result.status !== "Safe") {
-      try {
-        await chrome.scripting.executeScript({
-          target: { tabId },
-          files: ["warning.js"],
-        });
-        if (operationGeneration !== userGeneration)
-          return {
-            error: "Account or protection settings changed during the scan.",
-          };
-        const warningTab = await chrome.tabs.get(tabId);
-        if (warningTab.url !== url)
-          return {
-            error: "Page changed before the warning could be displayed.",
-          };
-        await chrome.tabs.sendMessage(tabId, {
-          type: "PHISHGUARD_WARNING",
-          result: {
-            score: result.score,
-            status: result.status,
-            summary: result.summary,
-            flags: result.flags.slice(0, 2),
-          },
-        });
-      } catch {
-        /* Protected pages may reject injection; popup/badge retains the result. */
-      }
-    } else await removeWarning(tabId);
+    await blockTab(tabId, url, entry, operationGeneration);
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -281,19 +278,18 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       latest.token === config.token &&
       operationGeneration === userGeneration
     ) {
-      await chrome.storage.session.remove("tab:" + tabId);
-      await chrome.storage.session.set({ syncError: error.message });
+      await extension.storage.session.remove("tab:" + tabId);
+      await extension.storage.session.set({ syncError: error.message });
       await badge(
         tabId,
         "–",
         COLORS.Unavailable,
-        "AI PhishGuard — local analysis unavailable",
+        "AI PhishGuard — analysis unavailable",
       );
-      await removeWarning(tabId);
     }
     return {
       error: error.message.includes("fetch")
-        ? "Local backend unavailable. Start the Flask server."
+        ? "Detection server unavailable. Check your connection."
         : error.message,
     };
   }
@@ -308,16 +304,14 @@ async function scan(tabId, url, force = false, navigationId = "") {
   return task;
 }
 async function ensureAlarm() {
-  if (!(await chrome.alarms.get("protection-sync")))
-    await chrome.alarms.create("protection-sync", { periodInMinutes: 1 });
+  if (!(await extension.alarms.get("protection-sync")))
+    await extension.alarms.create("protection-sync", { periodInMinutes: 1 });
 }
 ensureAlarm();
-chrome.storage.local
-  .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
-  .catch(() => {});
-chrome.runtime.onInstalled.addListener(ensureAlarm);
-chrome.runtime.onStartup.addListener(ensureAlarm);
-chrome.webNavigation.onCompleted.addListener((details) => {
+extension.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
+extension.runtime.onInstalled.addListener(ensureAlarm);
+extension.runtime.onStartup.addListener(ensureAlarm);
+extension.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId === 0)
     scan(
       details.tabId,
@@ -326,7 +320,7 @@ chrome.webNavigation.onCompleted.addListener((details) => {
       details.documentId || String(details.timeStamp),
     ).catch(() => {});
 });
-chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
+extension.webNavigation.onHistoryStateUpdated.addListener((details) => {
   if (details.frameId === 0)
     scan(
       details.tabId,
@@ -335,34 +329,51 @@ chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
       (details.documentId || "spa") + ":" + String(details.timeStamp),
     ).catch(() => {});
 });
-chrome.tabs.onRemoved.addListener((tabId) => {
-  chrome.storage.session.remove("tab:" + tabId);
+extension.tabs.onRemoved.addListener((tabId) => {
+  extension.storage.session.remove("tab:" + tabId);
 });
-chrome.alarms.onAlarm.addListener(async (alarm) => {
+extension.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "protection-sync") return;
   const config = await settings();
-  if (!config.token) return;
-  const old = (await chrome.storage.session.get("profile")).profile;
+  // Avoid waking a free Render service while the browser is idle.
+  if (!config.token || backendURL(config.backend).startsWith("https:")) return;
+  const old = (await extension.storage.session.get("profile")).profile;
   try {
     const profile = await sync(config, true);
     if (config.enabled && old?.revision !== profile.revision) {
-      const tabs = await chrome.tabs.query({});
+      const tabs = await extension.tabs.query({});
       for (const tab of tabs.filter((t) => supported(t.url)).slice(0, 20))
         await scan(tab.id, tab.url);
     }
   } catch (error) {
-    await chrome.storage.session.set({ syncError: error.message });
+    await extension.storage.session.set({ syncError: error.message });
     await clearCached();
   }
 });
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Content pages cannot request scans, read tokens, change settings, or send API paths.
-  if (
-    sender.id !== chrome.runtime.id ||
-    sender.tab ||
-    !sender.url?.startsWith(chrome.runtime.getURL(""))
-  )
-    return;
+extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const blockedPage = extension.runtime.getURL("blocked.html");
+  if (sender.id === extension.runtime.id && sender.tab &&
+      sender.url?.split("#")[0] === blockedPage &&
+      ["GET_BLOCK", "LEAVE_BLOCK"].includes(message.type)) {
+    (async () => {
+      const tab = await extension.tabs.get(sender.tab.id);
+      if (!tab.url?.startsWith(blockedPage + "#")) return {};
+      if (message.type === "LEAVE_BLOCK") {
+        await extension.tabs.remove(tab.id);
+        return { ok: true };
+      }
+      const key = "tab:" + tab.id;
+      const entry = (await extension.storage.session.get(key))[key];
+      const config = await settings();
+      return entry?.blockURL === tab.url && entry.account === config.token && config.enabled
+        ? { url: entry.url, result: entry.result }
+        : {};
+    })().then(sendResponse, () => sendResponse({}));
+    return true;
+  }
+  // Restrict account commands to the browser-verified extension popup URL.
+  if (sender.id !== extension.runtime.id ||
+      sender.url !== extension.runtime.getURL("popup.html")) return;
   (async () => {
     if (message.type === "GET_STATE") {
       const config = await settings();
@@ -375,12 +386,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           error = e.message;
           await clearCached();
         }
-      const [tab] = await chrome.tabs.query({
+      const [tab] = await extension.tabs.query({
         active: true,
         currentWindow: true,
       });
       const cached = tab
-        ? (await chrome.storage.session.get("tab:" + tab.id))["tab:" + tab.id]
+        ? (await extension.storage.session.get("tab:" + tab.id))["tab:" + tab.id]
         : null;
       return {
         config: {
@@ -391,7 +402,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         },
         profile,
         error,
-        extensionId: chrome.runtime.id,
+        extensionId: pairingId,
         tab: { id: tab?.id, url: tab?.url },
         result: cached?.url === tab?.url ? cached.result : null,
       };
@@ -412,21 +423,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await request("/api/protection-profile", config); // Verify before replacing a working pairing.
       userGeneration++;
       await clearCached();
-      await chrome.storage.session.clear();
-      await chrome.storage.local.set({ backend, token: config.token });
+      await extension.storage.session.clear();
+      await extension.storage.local.set({ backend, token: config.token });
       await sync(config, true);
       return { ok: true };
     }
     if (message.type === "DISCONNECT") {
       userGeneration++;
-      await chrome.storage.local.set({ token: "" });
+      await extension.storage.local.set({ token: "" });
       await clearCached();
-      await chrome.storage.session.clear();
+      await extension.storage.session.clear();
       return { ok: true };
     }
     if (message.type === "SET_ENABLED") {
       userGeneration++;
-      await chrome.storage.local.set({ enabled: !!message.enabled });
+      await extension.storage.local.set({ enabled: !!message.enabled });
       if (!message.enabled) await clearCached();
       return { ok: true };
     }
@@ -441,7 +452,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           "Use exact hostnames such as example.com, without scheme or path.",
         );
       userGeneration++;
-      await chrome.storage.local.set({ allowlist: [...new Set(hosts)] });
+      await extension.storage.local.set({ allowlist: [...new Set(hosts)] });
       await clearCached();
       return { ok: true };
     }
@@ -479,7 +490,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return result;
     }
     if (message.type === "SCAN") {
-      const [tab] = await chrome.tabs.query({
+      const [tab] = await extension.tabs.query({
         active: true,
         currentWindow: true,
       });

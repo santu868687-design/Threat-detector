@@ -38,6 +38,7 @@ def main():
                 ".gitignore",
                 ".gitattributes",
                 "run.py",
+                "render.yaml",
                 "pytest.ini",
                 "ruff.toml",
                 "start.cmd",

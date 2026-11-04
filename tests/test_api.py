@@ -191,7 +191,7 @@ def test_cross_origin_and_host_rejected(alice):
         == 403
     )
     assert (
-        c.get("/api/session", headers={"Host": "evil.example:5000"}).status_code == 403
+        c.get("/api/session", headers={"Host": "evil.example:5000"}).status_code == 400
     )
 
 
@@ -227,3 +227,26 @@ def test_profile_identifies_only_current_account(alice, bob):
     b, _ = bob
     assert a.get("/api/protection-profile").json["account"]["username"] == "alice"
     assert b.get("/api/protection-profile").json["account"]["username"] == "bob"
+
+
+def test_firefox_pairing_binds_token_to_install_origin(alice):
+    client, csrf = alice
+    pairing_id = "d8059033-6d1a-4fce-b025-cb3088e0a1d2"
+    origin = "moz-extension://" + pairing_id
+    response = client.post(
+        "/api/extension-tokens",
+        json={"extension_id": pairing_id},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 201
+    preflight = client.options("/api/scan", headers={"Origin": origin})
+    assert preflight.status_code == 204
+    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+    headers = {
+        "Authorization": "Bearer " + response.json["token"],
+        "X-Extension-ID": pairing_id,
+        "Origin": origin,
+    }
+    assert client.get("/api/protection-profile", headers=headers).status_code == 200
+    headers["Origin"] = "moz-extension://15cbba6e-838f-4f10-a37d-f2fedbe37525"
+    assert client.get("/api/protection-profile", headers=headers).status_code == 401

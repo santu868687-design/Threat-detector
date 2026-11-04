@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: #22372d; background: #f2f6f1; font: 1rem/1.6 system-ui, sans-serif; }
+header { padding: 1rem clamp(1rem, 5vw, 4rem); background: #fff; border-bottom: 1px solid #dce6dc; font-weight: 750; }
+header span { color: #14795e; padding-right: .35rem; }
+main { margin: clamp(1rem, 7vh, 5rem) auto; width: min(42rem, calc(100% - 2rem)); padding: clamp(1.25rem, 5vw, 3rem); background: #fff; border: 1px solid #dce6dc; border-radius: 1.25rem; box-shadow: 0 10px 32px #22372d0d; }
+.shield { display: grid; place-items: center; width: 4rem; height: 4rem; background: #fff0ec; color: #a33629; border-radius: 1rem; }
+.shield svg { width: 2.5rem; height: 2.5rem; }
+.eyebrow { text-transform: uppercase; letter-spacing: .1em; color: #14654d; font-size: .8rem; font-weight: 700; }
+h1 { font-size: clamp(1.75rem, 5vw, 2.7rem); line-height: 1.15; margin: .35rem 0 1rem; }
+section { padding: .75rem 1rem; background: #f4f7f3; border-radius: .75rem; overflow-wrap: anywhere; margin: 1.25rem 0; }
+section p { margin: .25rem 0; }
+#risk { color: #92392d; font-weight: 700; }
+ul { padding-left: 1.25rem; margin-bottom: .25rem; }
+button { border: 0; border-radius: .65rem; padding: .8rem 1.15rem; min-height: 44px; background: #14654d; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+button:focus-visible { outline: 3px solid #14654d; outline-offset: 4px; }
+.note { font-size: .9rem; color: #52685d; margin-bottom: 0; }
+@media (max-width: 400px) { button { width: 100%; } }

@@ -1,24 +1,24 @@
 "use strict";
+const extension = globalThis.browser ?? globalThis.chrome;
 const $ = (id) => document.getElementById(id);
-const escapeHTML = (s) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
+function node(tag, className = "", text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
 let current = null;
 let uiGeneration = 0;
 let recentRecords = [];
 async function send(message) {
   const generation = uiGeneration;
-  const result = await chrome.runtime.sendMessage(message);
+  const result = await extension.runtime.sendMessage(message);
   if (generation !== uiGeneration)
     throw new Error("Account changed while the request was running.");
   if (!result)
     throw new Error("Extension worker did not respond. Reload the extension.");
-  if (result?.error) throw new Error(result.error);
+  if (result.error && (message.type !== "GET_STATE" || !result.config))
+    throw new Error(result.error);
   return result;
 }
 function showResult(r) {
@@ -26,8 +26,22 @@ function showResult(r) {
     $("result").textContent = "";
     return;
   }
-  $("result").innerHTML =
-    `<div class="result-card"><div class="result-head"><span class="score">${Number(r.score).toFixed(2)}<small> /100</small></span><span class="status ${escapeHTML(r.status)}">${escapeHTML(r.status)}</span></div><div class="analyzed-url"><small>ANALYZED URL</small>${escapeHTML(r.input)}</div><p>${escapeHTML(r.summary)}</p><ul>${r.flags.map((f) => `<li>${escapeHTML(f)}</li>`).join("")}</ul><p class="result-meta">${escapeHTML(r.score_meaning)}<br>Model ${escapeHTML(r.model_version)} · policy ${escapeHTML(r.policy_version)}</p></div>`;
+  const card = node("div", "result-card");
+  const head = node("div", "result-head");
+  const score = node("span", "score", Number(r.score).toFixed(2));
+  score.append(node("small", "", " /100"));
+  const status = node("span", "status", r.status);
+  if (["Safe", "Suspicious", "Dangerous"].includes(r.status))
+    status.classList.add(r.status);
+  head.append(score, status);
+  const url = node("div", "analyzed-url");
+  url.append(node("small", "", "ANALYZED URL"), r.input || "");
+  const flags = node("ul");
+  for (const flag of r.flags) flags.append(node("li", "", flag));
+  const meta = node("p", "result-meta", r.score_meaning);
+  meta.append(node("br"), `Model ${r.model_version} · policy ${r.policy_version}`);
+  card.append(head, url, node("p", "", r.summary), flags, meta);
+  $("result").replaceChildren(card);
 }
 async function refresh() {
   const previousAccount = current?.profile?.account?.id;
@@ -123,7 +137,7 @@ $("save-exceptions").addEventListener("click", () =>
   }),
 );
 $("history").addEventListener("click", () =>
-  chrome.tabs.create({ url: current.config.backend }),
+  extension.tabs.create({ url: current.config.backend }),
 );
 function resetPrivatePopup() {
   uiGeneration++;
@@ -142,14 +156,15 @@ async function loadRecent() {
         "Unexpected history response. Check the backend/extension versions.",
       );
     recentRecords = data.scans.slice(0, 5);
-    $("recent-list").innerHTML = recentRecords.length
-      ? recentRecords
-          .map(
-            (r) =>
-              `<button class="recent-record" data-scan-id="${Number(r.id)}"><strong>${escapeHTML(r.input)}</strong><small>${escapeHTML(r.status)} · ${Number(r.score).toFixed(2)}/100 · ${escapeHTML(new Date(r.created_at).toLocaleString())}</small></button>`,
-          )
-          .join("")
-      : "<p>No URL scans yet.</p>";
+    const rows = recentRecords.map((record) => {
+      const button = node("button", "recent-record");
+      button.dataset.scanId = String(record.id);
+      const timestamp = new Date(record.created_at).toLocaleString();
+      button.append(node("strong", "", record.input), node("small", "",
+        `${record.status} · ${Number(record.score).toFixed(2)}/100 · ${timestamp}`));
+      return button;
+    });
+    $("recent-list").replaceChildren(...(rows.length ? rows : [node("p", "", "No URL scans yet.")]));
   } catch (error) {
     $("recent-list").textContent = error.message;
   }

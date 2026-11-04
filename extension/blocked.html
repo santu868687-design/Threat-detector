@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Site blocked · AI PhishGuard</title>
+  <link rel="stylesheet" href="blocked.css">
+  <script src="blocked.js" defer></script>
+</head>
+<body>
+  <header><span aria-hidden="true">⬡</span> AI PhishGuard</header>
+  <main>
+    <div class="shield" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 4 41 11V23C41 33 33 40 24 44 15 40 7 33 7 23V11L24 4Z" stroke="currentColor" stroke-width="3"/><path d="M24 15v11m0 6v1" stroke="currentColor" stroke-linecap="round" stroke-width="4"/></svg></div>
+    <p class="eyebrow">Browsing protection</p>
+    <h1>PhishGuard blocked this site</h1>
+    <p id="summary">Access to the flagged page was interrupted. Close this tab to leave it.</p>
+    <section id="details" hidden aria-label="Scan details">
+      <p id="risk"></p>
+      <p id="target"></p>
+      <ul id="flags"></ul>
+    </section>
+    <button id="leave" type="button">Close this tab</button>
+    <p class="note">PhishGuard estimates risk from the URL. The page may have started loading before the decision.</p>
+  </main>
+</body>
+</html>

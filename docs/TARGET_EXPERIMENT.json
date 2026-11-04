@@ -1,0 +1,195 @@
+{
+  "protocol": "Frozen models, grouped validation split for stacking and selection, historical test reused for comparison. Experimental only.",
+  "message": {
+    "release_version": "20261103T173731Z",
+    "validation_fit_rows": 456,
+    "validation_selection_rows": 460,
+    "validation": {
+      "release": {
+        "accuracy": 0.9934782608695653,
+        "precision": 1.0,
+        "recall": 0.9620253164556962,
+        "f1": 0.9806451612903225,
+        "roc_auc": 0.9962789461443902,
+        "false_positive_rate": 0.0,
+        "confusion_matrix": [
+          [
+            381,
+            0
+          ],
+          [
+            3,
+            76
+          ]
+        ],
+        "threshold": 0.4999999999999999,
+        "samples": 460,
+        "positive_samples": 79,
+        "negative_samples": 381
+      },
+      "retuned": {
+        "accuracy": 0.9934782608695653,
+        "precision": 1.0,
+        "recall": 0.9620253164556962,
+        "f1": 0.9806451612903225,
+        "roc_auc": 0.9962789461443902,
+        "false_positive_rate": 0.0,
+        "confusion_matrix": [
+          [
+            381,
+            0
+          ],
+          [
+            3,
+            76
+          ]
+        ],
+        "threshold": 0.3,
+        "samples": 460,
+        "positive_samples": 79,
+        "negative_samples": 381
+      },
+      "stacked": {
+        "accuracy": 0.9934782608695653,
+        "precision": 1.0,
+        "recall": 0.9620253164556962,
+        "f1": 0.9806451612903225,
+        "roc_auc": 0.9968935845044686,
+        "false_positive_rate": 0.0,
+        "confusion_matrix": [
+          [
+            381,
+            0
+          ],
+          [
+            3,
+            76
+          ]
+        ],
+        "threshold": 0.625,
+        "samples": 460,
+        "positive_samples": 79,
+        "negative_samples": 381
+      }
+    },
+    "selected": "release",
+    "test": {
+      "accuracy": 0.9871106337271751,
+      "precision": 0.9876543209876543,
+      "recall": 0.9411764705882353,
+      "f1": 0.963855421686747,
+      "roc_auc": 0.9972791218984308,
+      "false_positive_rate": 0.002628120893561104,
+      "confusion_matrix": [
+        [
+          759,
+          2
+        ],
+        [
+          10,
+          160
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 931,
+      "positive_samples": 170,
+      "negative_samples": 761
+    }
+  },
+  "url": {
+    "release_version": "20261103T195827Z",
+    "validation_fit_rows": 93121,
+    "validation_selection_rows": 60580,
+    "validation": {
+      "release": {
+        "accuracy": 0.9229778804886101,
+        "precision": 0.9285843953091529,
+        "recall": 0.9045446507515473,
+        "f1": 0.9164068938335304,
+        "roc_auc": 0.9758359600574268,
+        "false_positive_rate": 0.06088840736728061,
+        "confusion_matrix": [
+          [
+            30338,
+            1967
+          ],
+          [
+            2699,
+            25576
+          ]
+        ],
+        "threshold": 0.4999999999999999,
+        "samples": 60580,
+        "positive_samples": 28275,
+        "negative_samples": 32305
+      },
+      "retuned": {
+        "accuracy": 0.9229778804886101,
+        "precision": 0.9285843953091529,
+        "recall": 0.9045446507515473,
+        "f1": 0.9164068938335304,
+        "roc_auc": 0.9758359600574268,
+        "false_positive_rate": 0.06088840736728061,
+        "confusion_matrix": [
+          [
+            30338,
+            1967
+          ],
+          [
+            2699,
+            25576
+          ]
+        ],
+        "threshold": 0.49999999999999994,
+        "samples": 60580,
+        "positive_samples": 28275,
+        "negative_samples": 32305
+      },
+      "stacked": {
+        "accuracy": 0.9216738197424893,
+        "precision": 0.9183854907539118,
+        "recall": 0.9133510167992926,
+        "f1": 0.915861335224754,
+        "roc_auc": 0.9813147882739544,
+        "false_positive_rate": 0.0710416344219161,
+        "confusion_matrix": [
+          [
+            30010,
+            2295
+          ],
+          [
+            2450,
+            25825
+          ]
+        ],
+        "threshold": 0.44999999999999996,
+        "samples": 60580,
+        "positive_samples": 28275,
+        "negative_samples": 32305
+      }
+    },
+    "selected": "release",
+    "test": {
+      "accuracy": 0.9122366088459035,
+      "precision": 0.9082007343941249,
+      "recall": 0.8811102052390911,
+      "f1": 0.8944503917740935,
+      "roc_auc": 0.9606525441386913,
+      "false_positive_rate": 0.06503423194895622,
+      "confusion_matrix": [
+        [
+          72242,
+          5025
+        ],
+        [
+          6708,
+          49714
+        ]
+      ],
+      "threshold": 0.4999999999999999,
+      "samples": 133689,
+      "positive_samples": 56422,
+      "negative_samples": 77267
+    }
+  }
+}

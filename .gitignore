@@ -8,3 +8,5 @@ models/*.joblib
 *.log
 .env
 artifacts/
+!models/url-20261103T195827Z.joblib
+!models/message-20261103T173731Z.joblib

@@ -42,7 +42,7 @@ if (authChannel)
       await showLogin();
       toast("Account session changed in another tab. Sign in or reload.");
     } catch {
-      toast("Session changed. Refresh to reconnect to the local server.");
+      toast("Session changed. Refresh to reconnect to the detection server.");
     }
   };
 function toast(message) {
@@ -70,7 +70,7 @@ async function api(path, options = {}) {
   });
   const data = await response
     .json()
-    .catch(() => ({ error: "Unexpected response from the local server." }));
+    .catch(() => ({ error: "Unexpected response from the detection server." }));
   if (epoch !== state.epoch)
     throw new Error(
       "Account changed while this request was running. Please retry.",
@@ -451,7 +451,7 @@ $("auth-toggle").addEventListener("click", () => {
     : "Your watch starts here.";
   $("auth-description").textContent = login
     ? "Sign in to your private threat dashboard."
-    : "Create a local account with your own private scan history.";
+    : "Create an account with your own private scan history.";
   $("auth-submit").textContent = login ? "Sign in ↗" : "Create account ↗";
   $("auth-switch-text").textContent = login
     ? "New to PhishGuard?"
@@ -674,7 +674,7 @@ $("today").textContent = new Intl.DateTimeFormat(undefined, {
 setInterval(() => {
   if (state.user)
     loadProfile().catch(() => {
-      $("sidebar-model-state").textContent = "Local backend unavailable";
+      $("sidebar-model-state").textContent = "Detection server unavailable";
       $("protection-state").textContent = "Detection service unavailable";
     });
 }, 60000);
@@ -685,6 +685,6 @@ setInterval(() => {
     if (s.user) await enterWorkspace(s.user);
   } catch (error) {
     $("auth-error").textContent =
-      "Cannot reach the local backend. " + error.message;
+      "Cannot reach the detection server. " + error.message;
   }
 })();
