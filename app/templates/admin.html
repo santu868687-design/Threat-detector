@@ -59,25 +59,49 @@
     {% else %}<li>No administrator rules saved.</li>{% endfor %}
     </ul>
   </section>
-  <section class="panel">
-    <h2>Warning reports</h2>
+  <section class="panel admin-report-panel">
+    <h2 id="warning-reports-heading">Warning reports</h2>
     <form method="get">
       <label for="state">Review state</label>
       <select id="state" name="state">{% for value in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ value | replace('_', ' ') | capitalize }}</option>{% endfor %}</select>
       <button class="button">Filter reports</button>
     </form>
-    <ul class="admin-items">
-    {% for report in reports %}
-      <li><code>{{ report.input }}</code><p>{{ report.status }} · {{ report.model_version }} · {{ report.note }}</p>
-      {% if report.state == 'pending' %}
-      <form action="{{ url_for('admin_action', action='review') }}" method="post">{{ csrf() }}
-        <input type="hidden" name="report_id" value="{{ report.id }}">
-        <button class="button" name="decision" value="confirmed_false_positive">Confirm false positive</button>
-        <button class="button" name="decision" value="dismissed">Dismiss</button>
-      </form>
-      {% endif %}</li>
-    {% else %}<li>No reports in this state.</li>{% endfor %}
-    </ul>
+    <div class="table-scroll" role="region" aria-labelledby="warning-reports-heading" tabindex="0">
+      <table class="admin-report-table" aria-labelledby="warning-reports-heading">
+        <thead>
+          <tr>
+            <th scope="col">Reported URL</th>
+            <th scope="col">Verdict</th>
+            <th scope="col">Model version</th>
+            <th scope="col">Note</th>
+            <th scope="col">Review actions</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for report in reports %}
+          <tr>
+            <td class="admin-report-url"><code>{{ report.input }}</code></td>
+            <td><span class="pill {{ report.status }}">{{ report.status }}</span></td>
+            <td class="admin-report-version"><code>{{ report.model_version }}</code></td>
+            <td>{{ report.note or '—' }}</td>
+            <td>
+              {% if report.state == 'pending' %}
+              <form class="admin-review-actions" action="{{ url_for('admin_action', action='review') }}" method="post">{{ csrf() }}
+                <input type="hidden" name="report_id" value="{{ report.id }}">
+                <button class="button" name="decision" value="confirmed_false_positive">Confirm false positive</button>
+                <button class="button" name="decision" value="dismissed">Dismiss</button>
+              </form>
+              {% else %}
+              <span class="admin-reviewed-state">{{ report.state | replace('_', ' ') | capitalize }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td class="admin-report-empty" colspan="5">No reports in this state.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </section>
   <section class="panel">
     <h2>Accounts and data</h2>
