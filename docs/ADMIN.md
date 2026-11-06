@@ -11,6 +11,9 @@ The administration page can:
 - Set the global browser blocking mode.
 - Add or remove expiring exact malicious URL rules.
 - Review or dismiss reported false positives.
+- Open **Manage** next to an account to rename it, reset its password,
+  suspend sign-in, or reactivate it. Reset and suspension end existing web
+  sessions and revoke extension pairings. Scan history stays with the account.
 - Inspect account scan history and pairings, delete a scan or clear history,
   and revoke individual or all pairings for an account.
 

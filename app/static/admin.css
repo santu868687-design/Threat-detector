@@ -17,33 +17,59 @@
 .admin-shell h3 { margin-top: 24px; }
 .admin-report-panel { min-width: 0; }
 .admin-report-table {
-  min-width: 680px;
+  min-width: 760px;
   table-layout: fixed;
-  font-size: 14px;
+  font-size: 13px;
 }
-.admin-report-table th {
-  color: #42594a;
+.admin-account-table { min-width: 420px; font-size: 13px; }
+:is(.admin-report-table, .admin-account-table) th {
+  background: #eaf1ed;
+  color: #294536;
   font-size: 12px;
+  font-weight: 700;
   letter-spacing: normal;
 }
-.admin-report-table th,
-.admin-report-table td { padding: 12px; }
-.admin-report-table td {
-  vertical-align: top;
+:is(.admin-report-table, .admin-account-table) :is(th, td) {
+  border: 1px solid #cfdad3;
+  padding: 10px;
+  vertical-align: middle;
+}
+:is(.admin-report-table, .admin-account-table) tbody tr:nth-child(even) { background: #f6f9f7; }
+:is(.admin-report-table, .admin-account-table) td { overflow-wrap: anywhere; }
+:is(.admin-report-table, .admin-account-table) tr:last-child td { border-bottom: 1px solid #cfdad3; }
+.admin-account-table a.button { display: inline-block; text-decoration: none; }
+.admin-report-table th:nth-child(1) { width: 30%; }
+.admin-report-table th:nth-child(2) { width: 12%; }
+.admin-report-table th:nth-child(3) { width: 17%; }
+.admin-report-table th:nth-child(5) { width: 26%; }
+.admin-report-address summary {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-report-address summary code {
+  display: inline-block;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.admin-report-full-url {
+  display: block;
+  margin-top: 6px;
   overflow-wrap: anywhere;
 }
-.admin-report-table th:nth-child(1) { width: 34%; }
-.admin-report-table th:nth-child(2) { width: 12%; }
-.admin-report-table th:nth-child(3) { width: 18%; }
-.admin-report-table th:nth-child(5) { width: 22%; }
 .admin-report-version code { font-size: 12px; }
-.admin-report-table .pill { font-size: 11px; }
+:is(.admin-report-table, .admin-account-table) .pill { font-size: 11px; }
 .admin-shell .admin-review-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin: 0;
 }
-.admin-review-actions .button { padding: 7px 10px; }
+.admin-review-actions .button {
+  padding: 7px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
 .admin-report-empty,
 .admin-reviewed-state { color: #53685b; }

@@ -43,6 +43,81 @@ def test_admin_form_preserves_same_origin_and_rejects_cross_site(app, alice):
     )
 
 
+def test_manage_account_rename_reset_suspend_and_reactivate(app, alice, bob):
+    app.config["REVIEW_KEY"] = KEY
+    operator, csrf = alice
+    user, user_csrf = bob
+    user_id = user.get("/api/session").json["user"]["id"]
+    extension_id = "a" * 32
+    pairing = user.post(
+        "/api/extension-tokens",
+        json={"extension_id": extension_id},
+        headers={"X-CSRF-Token": user_csrf},
+    ).json["token"]
+    bearer = {"Authorization": "Bearer " + pairing, "X-Extension-ID": extension_id}
+    assert (
+        app.test_client().get("/api/protection-profile", headers=bearer).status_code
+        == 200
+    )
+    assert admin_post(operator, csrf, "unlock", key=KEY).status_code == 303
+    assert b"Manage bob" in operator.get("/admin").data
+    assert (
+        admin_post(
+            operator, csrf, "rename-account", user_id=user_id, username="alice"
+        ).status_code
+        == 409
+    )
+    assert (
+        admin_post(
+            operator, csrf, "rename-account", user_id=user_id, username="new-bob"
+        ).status_code
+        == 303
+    )
+    assert user.get("/api/session").json["user"]["username"] == "new-bob"
+
+    password = "A-new-fixture-password"
+    assert (
+        admin_post(
+            operator,
+            csrf,
+            "reset-password",
+            user_id=user_id,
+            password=password,
+            confirm_password=password,
+        ).status_code
+        == 303
+    )
+    assert user.get("/api/session").json["user"] is None
+    assert (
+        app.test_client().get("/api/protection-profile", headers=bearer).status_code
+        == 401
+    )
+
+    def login(candidate):
+        token = user.get("/api/session").json["csrf_token"]
+        return user.post(
+            "/api/auth/login",
+            json={"username": "new-bob", "password": candidate},
+            headers={"X-CSRF-Token": token},
+        ).status_code
+
+    assert login("Local-test-password-2026") == 401
+    assert login(password) == 200
+    assert (
+        admin_post(operator, csrf, "suspend-account", user_id=user_id).status_code
+        == 303
+    )
+    assert user.get("/api/session").json["user"] is None
+    assert login(password) == 401
+    assert b"Reactivate account" in operator.get(f"/admin?user_id={user_id}").data
+    assert (
+        admin_post(operator, csrf, "reactivate-account", user_id=user_id).status_code
+        == 303
+    )
+    assert user.get("/api/session").json["user"] is None
+    assert login(password) == 200
+
+
 def test_admin_exact_rule_precedes_model_and_expires(app, alice):
     app.config["REVIEW_KEY"] = KEY
     client, csrf = alice

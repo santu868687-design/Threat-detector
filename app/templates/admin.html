@@ -80,7 +80,16 @@
         <tbody>
         {% for report in reports %}
           <tr>
-            <td class="admin-report-url"><code>{{ report.input }}</code></td>
+            <td class="admin-report-url">
+              {% if report.input | length > 36 %}
+              <details class="admin-report-address">
+                <summary><code>{{ report.input }}</code></summary>
+                <code class="admin-report-full-url">{{ report.input }}</code>
+              </details>
+              {% else %}
+              <code>{{ report.input }}</code>
+              {% endif %}
+            </td>
             <td><span class="pill {{ report.status }}">{{ report.status }}</span></td>
             <td class="admin-report-version"><code>{{ report.model_version }}</code></td>
             <td>{{ report.note or '—' }}</td>
@@ -103,17 +112,53 @@
       </table>
     </div>
   </section>
-  <section class="panel">
-    <h2>Accounts and data</h2>
+  <section class="panel admin-report-panel">
+    <h2 id="admin-accounts-heading">Accounts and data</h2>
     <form method="get"><label for="q">Search usernames</label><input id="q" name="q" value="{{ query }}" maxlength="32"><button class="button">Search</button></form>
-    <ul class="admin-items">
-    {% for user in users %}<li><a href="{{ url_for('admin_page', user_id=user.id) }}#account">{{ user.username }}</a> · {{ user.created_at }}</li>
-    {% else %}<li>No matching accounts.</li>{% endfor %}
-    </ul>
+    <div class="table-scroll" role="region" aria-labelledby="admin-accounts-heading" tabindex="0">
+      <table class="admin-account-table" aria-labelledby="admin-accounts-heading">
+        <thead><tr><th scope="col">Username</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+        {% for user in users %}
+          <tr>
+            <td>{{ user.username }}</td>
+            <td><span class="pill {{ 'Dangerous' if user.suspended else 'Safe' }}">{{ 'Suspended' if user.suspended else 'Active' }}</span></td>
+            <td><time datetime="{{ user.created_at }}">{{ user.created_at[:10] }}</time></td>
+            <td><a class="button" href="{{ url_for('admin_page', user_id=user.id, q=query, state=state, _anchor='account') }}" aria-label="Manage {{ user.username }}">Manage</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4">No matching accounts.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </section>
   {% if account %}
   <section class="panel" id="account">
-    <h2>{{ account.username }}</h2>
+    <h2>Manage {{ account.username }}</h2>
+    <p>Account status: {{ 'Suspended' if account.suspended else 'Active' }}</p>
+    <h3>Account access</h3>
+    <form action="{{ url_for('admin_action', action='rename-account') }}" method="post">{{ csrf() }}{{ account_field() }}
+      <label for="account-username">Username</label><input id="account-username" name="username" value="{{ account.username }}" minlength="3" maxlength="32" required>
+      <button class="button">Save username</button>
+    </form>
+    {% if account.id != current_user_id %}
+    <form action="{{ url_for('admin_action', action='reset-password') }}" method="post">{{ csrf() }}{{ account_field() }}
+      <label for="account-password">New password</label><input id="account-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+      <label for="account-password-confirm">Confirm new password</label><input id="account-password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+      <p>A password reset signs this user out and revokes their extension pairings.</p>
+      <button class="button">Reset password</button>
+    </form>
+    <form action="{{ url_for('admin_action', action='reactivate-account' if account.suspended else 'suspend-account') }}" method="post">{{ csrf() }}{{ account_field() }}
+      {% if account.suspended %}
+      <p>Reactivation restores sign-in. The user can then pair the extension again.</p>
+      <button class="button">Reactivate account</button>
+      {% else %}
+      <p>Suspension stops sign-in, revokes pairings, and keeps scan history available for review.</p>
+      <button class="button">Suspend account</button>
+      {% endif %}
+    </form>
+    {% endif %}
     <h3>Extension pairings</h3>
     <ul class="admin-items">
     {% for token in tokens %}

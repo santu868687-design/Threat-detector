@@ -2,11 +2,14 @@
 
 import hashlib
 import secrets
+import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
 from flask import abort, g, redirect, render_template, request, session, url_for
+from werkzeug.security import generate_password_hash
 
+from .accounts import validate_password, validate_username
 from .db import get_db
 from .reviewed_threats import MAX_ENTRIES, exact_url, reviewed_threats
 
@@ -40,14 +43,17 @@ def register_admin(app, root, list_reports, record_review):
         db = get_db()
         query = request.args.get("q", "").strip()[:32]
         users = db.execute(
-            "SELECT id,username,created_at FROM users WHERE lower(username) LIKE lower(?) "
-            "ORDER BY id DESC LIMIT 100",
+            "SELECT u.id,u.username,u.created_at,COALESCE(a.suspended,0) AS suspended "
+            "FROM users u LEFT JOIN account_access a ON a.user_id=u.id "
+            "WHERE lower(u.username) LIKE lower(?) ORDER BY u.id DESC LIMIT 100",
             (f"%{query}%",),
         ).fetchall()
         account_id = request.args.get("user_id", type=int)
         account = (
             db.execute(
-                "SELECT id,username FROM users WHERE id=?", (account_id,)
+                "SELECT u.id,u.username,COALESCE(a.suspended,0) AS suspended "
+                "FROM users u LEFT JOIN account_access a ON a.user_id=u.id WHERE u.id=?",
+                (account_id,),
             ).fetchone()
             if account_id
             else None
@@ -169,6 +175,61 @@ def register_admin(app, root, list_reports, record_review):
                 or not record_review(report_id, decision)
             ):
                 abort(404, "Pending report not found.")
+        elif action in (
+            "rename-account",
+            "reset-password",
+            "suspend-account",
+            "reactivate-account",
+        ):
+            user_id = form.get("user_id", type=int)
+            if not user_id or user_id == g.user["id"] and action != "rename-account":
+                abort(400, "Use another operator account to change your own access.")
+            if action == "rename-account":
+                username = validate_username(form.get("username"))
+                try:
+                    with db:
+                        updated = db.execute(
+                            "UPDATE users SET username=? WHERE id=?",
+                            (username, user_id),
+                        )
+                        if not updated.rowcount:
+                            abort(404, "Account not found.")
+                except sqlite3.IntegrityError:
+                    abort(409, "That username is already in use.")
+            else:
+                password_hash = None
+                suspended = None
+                if action == "reset-password":
+                    password = validate_password(form.get("password"))
+                    if password != form.get("confirm_password"):
+                        abort(400, "The passwords do not match.")
+                    password_hash = generate_password_hash(password)
+                else:
+                    suspended = int(action == "suspend-account")
+                with db:
+                    # Lock the same account row used when issuing pairings.
+                    updated = db.execute(
+                        "UPDATE users SET username=username WHERE id=?", (user_id,)
+                    )
+                    if not updated.rowcount:
+                        abort(404, "Account not found.")
+                    if password_hash is not None:
+                        db.execute(
+                            "UPDATE users SET password_hash=? WHERE id=?",
+                            (password_hash, user_id),
+                        )
+                    db.execute(
+                        "INSERT INTO account_access (user_id,suspended,generation) VALUES (?,COALESCE(?,0),1) "
+                        "ON CONFLICT (user_id) DO UPDATE SET "
+                        "suspended=COALESCE(?,account_access.suspended),generation=account_access.generation+1",
+                        (user_id, suspended, suspended),
+                    )
+                    db.execute(
+                        "DELETE FROM extension_tokens WHERE user_id=?", (user_id,)
+                    )
+            return redirect(
+                url_for("admin_page", user_id=user_id, _anchor="account"), 303
+            )
         elif action in ("revoke-token", "delete-scan", "clear-history", "revoke-all"):
             user_id = form.get("user_id", type=int)
             row_id = form.get("row_id", type=int)
@@ -197,7 +258,9 @@ def register_admin(app, root, list_reports, record_review):
                     if form.get("confirm") != "DELETE":
                         abort(400, "Type DELETE to clear this account's history.")
                     db.execute("DELETE FROM scans WHERE user_id=?", (user_id,))
-            return redirect(url_for("admin_page", user_id=user_id), 303)
+            return redirect(
+                url_for("admin_page", user_id=user_id, _anchor="account"), 303
+            )
         else:
             abort(404)
         return redirect(url_for("admin_page"), 303)

@@ -19,6 +19,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .accounts import active_session_account, validate_password, validate_username
 from .admin import register_admin
 from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
@@ -133,7 +134,9 @@ def create_app(test_config=None):
             row = (
                 get_db()
                 .execute(
-                    "SELECT u.id,u.username,t.extension_id FROM extension_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=?",
+                    "SELECT u.id,u.username,t.extension_id FROM extension_tokens t "
+                    "JOIN users u ON u.id=t.user_id LEFT JOIN account_access a ON a.user_id=u.id "
+                    "WHERE t.token_hash=? AND COALESCE(a.suspended,0)=0",
                     (token_hash,),
                 )
                 .fetchone()
@@ -147,12 +150,8 @@ def create_app(test_config=None):
                 return api_error("Extension pairing is invalid or revoked.", 401)
             g.user, g.extension, g.extension_id = dict(row), True, ext_id
         elif session.get("user_id"):
-            row = (
-                get_db()
-                .execute(
-                    "SELECT id,username FROM users WHERE id=?", (session["user_id"],)
-                )
-                .fetchone()
+            row = active_session_account(
+                get_db(), session["user_id"], session.get("account_generation", 0)
             )
             g.user = dict(row) if row else None
         if origin and not g.extension and origin != request.host_url.rstrip("/"):
@@ -291,16 +290,8 @@ def create_app(test_config=None):
         if action not in ("register", "login"):
             return api_error("Unknown account action.", 404)
         data = body()
-        username, password = data.get("username", ""), data.get("password", "")
-        if not isinstance(username, str) or not re.fullmatch(
-            r"[A-Za-z0-9_.-]{3,32}", username.strip()
-        ):
-            raise ValueError(
-                "Username: use 3–32 letters, numbers, dots, hyphens or underscores."
-            )
-        username = username.strip()
-        if not isinstance(password, str) or not 10 <= len(password) <= 128:
-            raise ValueError("Use a password of 10–128 characters.")
+        username = validate_username(data.get("username"))
+        password = validate_password(data.get("password"))
         key = (request.remote_addr, username.lower())
         now = time.monotonic()
         with app.extensions["rate_lock"]:
@@ -313,6 +304,7 @@ def create_app(test_config=None):
                 return api_error("Too many attempts. Try again in ten minutes.", 429)
             failures[key] = attempts + [now]
         db = get_db()
+        generation = 0
         if action == "register":
             try:
                 with db:
@@ -325,15 +317,23 @@ def create_app(test_config=None):
                 return api_error("That username is already registered.", 409)
         else:
             row = db.execute(
-                "SELECT * FROM users WHERE lower(username)=lower(?)", (username,)
+                "SELECT u.id,u.username,u.password_hash,COALESCE(a.generation,0) AS generation "
+                "FROM users u LEFT JOIN account_access a ON a.user_id=u.id "
+                "WHERE lower(u.username)=lower(?) AND COALESCE(a.suspended,0)=0",
+                (username,),
             ).fetchone()
             if not row or not check_password_hash(row["password_hash"], password):
                 return api_error("Incorrect username or password.", 401)
             user = {"id": row["id"], "username": row["username"]}
+            generation = row["generation"]
         with app.extensions["rate_lock"]:
             app.extensions["login_failures"].pop(key, None)
         session.clear()
-        session.update(user_id=user["id"], csrf_token=secrets.token_hex(24))
+        session.update(
+            user_id=user["id"],
+            account_generation=generation,
+            csrf_token=secrets.token_hex(24),
+        )
         session.permanent = True
         return jsonify(user=user, csrf_token=session["csrf_token"])
 
@@ -754,6 +754,12 @@ def create_app(test_config=None):
             raise ValueError("Paste the pairing ID shown in the extension popup.")
         token = secrets.token_urlsafe(32)
         with db:
+            # Serialize issuance with administrator access changes for this user.
+            db.execute("UPDATE users SET username=username WHERE id=?", (uid,))
+            if not active_session_account(
+                db, uid, session.get("account_generation", 0)
+            ):
+                return api_error("Please sign in again before pairing.", 401)
             cur = db.execute(
                 "INSERT INTO extension_tokens(user_id,token_hash,extension_id) VALUES(?,?,?) RETURNING id",
                 (uid, hashlib.sha256(token.encode()).hexdigest(), ext_id),

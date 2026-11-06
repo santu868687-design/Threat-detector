@@ -8,6 +8,10 @@ INSERT OR IGNORE INTO schema_migrations VALUES (1);
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
  password_hash TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')));
+CREATE TABLE IF NOT EXISTS account_access (
+ user_id INTEGER PRIMARY KEY REFERENCES users(id),
+ suspended INTEGER NOT NULL CHECK(suspended IN (0,1)),
+ generation INTEGER NOT NULL CHECK(generation>=0));
 CREATE TABLE IF NOT EXISTS extension_tokens (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
  token_hash TEXT NOT NULL UNIQUE, extension_id TEXT NOT NULL,
