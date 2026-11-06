@@ -76,8 +76,8 @@
           <span>⌁</span>
           <p>
             This application runs on your computer. Scan history is stored
-            on the detection server and is visible only to your signed-in account through the
-            app.
+            on the detection server and is visible to your account and authorized
+            administrators.
           </p>
         </div>
       </main>
@@ -110,6 +110,7 @@
           <button class="nav-item" data-page="models">
             <span>◈</span>Model performance
           </button>
+          <a class="nav-item" href="{{ url_for('admin_page') }}"><span>⚙</span>Administration</a>
         </nav>
         <div class="sidebar-bottom">
           <div class="local-card">

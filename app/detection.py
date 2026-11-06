@@ -80,9 +80,18 @@ class Detector:
                 raise ValueError("Invalid artifact path")
             if not (self.root / "models" / artifact).is_file():
                 raise ValueError("Model artifact is missing")
-            if not 0 < float(data["threshold"]) < 1:
+            if not isinstance(data["version"], str) or not data["version"]:
+                raise ValueError("Missing model version")
+            if not re.fullmatch(r"[0-9a-f]{64}", data["sha256"]):
+                raise ValueError("Invalid model checksum")
+            if (
+                not isinstance(data["threshold"], (int, float))
+                or not 0 < data["threshold"] < 1
+            ):
                 raise ValueError("Invalid threshold")
-            expected = FEATURE_SCHEMA_VERSION if kind == "url" else "message-tfidf-v1"
+            expected = (
+                "message-tfidf-v1" if kind == "message" else FEATURE_SCHEMA_VERSION
+            )
             if data.get("feature_schema") != expected:
                 raise ValueError(
                     "Feature schema changed; restart/update the backend before scanning."
@@ -96,16 +105,19 @@ class Detector:
     def profile(self, patterns=None):
         patterns = patterns if patterns is not None else self.patterns()
         models = {}
-        for kind in ("url", "message"):
+        kinds = ["url", "message"]
+        if (self.root / "models" / "url-threat-current.json").exists():
+            kinds.append("url-threat")
+        for kind in kinds:
             try:
                 data = self.pointer(kind)
                 models[kind] = {
                     "version": data["version"],
                     "sha256": data["sha256"],
-                    "dangerous_at": 70,
-                    "suspicious_at": 30,
                     "model_threshold": data["threshold"],
                 }
+                if kind != "url-threat":
+                    models[kind].update(dangerous_at=70, suspicious_at=30)
             except DetectionUnavailable:
                 models[kind] = None
         try:
@@ -120,7 +132,7 @@ class Detector:
             "policy_version": patterns["version"],
             "models": models,
             "scoring": "Model-derived risk index, not a calibrated probability.",
-            "score_policy_version": "risk-index-v1",
+            "score_policy_version": "risk-index-v2",
             "sync_interval_seconds": 60,
         }
         content["revision"] = hashlib.sha256(
@@ -148,6 +160,20 @@ class Detector:
             self.loaded[kind] = (pointer, model)
             return model, pointer
 
+    def profile_model(self, kind, profile):
+        model, pointer = self.model(kind)
+        version = profile["models"].get(kind)
+        if not version or any(
+            version[key] != pointer[field]
+            for key, field in (
+                ("version", "version"),
+                ("sha256", "sha256"),
+                ("model_threshold", "threshold"),
+            )
+        ):
+            raise DetectionUnavailable("Model changed during scan. Please retry.")
+        return model, pointer
+
     def analyze(self, kind, value):
         if not isinstance(value, str) or not value.strip():
             raise ValueError("Enter a URL or message to scan.")
@@ -164,14 +190,7 @@ class Detector:
         with self.lock:
             patterns = self.patterns()
             profile = self.profile(patterns)
-            model, pointer = self.model(kind)
-            if (
-                profile["models"][kind] is None
-                or profile["models"][kind]["version"] != pointer["version"]
-                or profile["models"][kind]["sha256"] != pointer["sha256"]
-                or profile["models"][kind]["model_threshold"] != pointer["threshold"]
-            ):
-                raise DetectionUnavailable("Model changed during scan. Please retry.")
+            model, pointer = self.profile_model(kind, profile)
             probability = float(model.predict_proba([value])[0, 1])
             if not math.isfinite(probability) or not 0 <= probability <= 1:
                 raise DetectionUnavailable("Model returned an invalid output.")
@@ -188,6 +207,21 @@ class Detector:
                 if kind == "url"
                 else message_flags(value, patterns)
             )
+            supplemental_warning = None
+            if kind == "url" and status == "Safe" and "url-threat" in profile["models"]:
+                auxiliary, auxiliary_pointer = self.profile_model("url-threat", profile)
+                output = float(auxiliary.predict_proba([value])[0, 1])
+                if not math.isfinite(output) or not 0 <= output <= 1:
+                    raise DetectionUnavailable(
+                        "Supplemental URL model returned an invalid output."
+                    )
+                if output >= auxiliary_pointer["threshold"]:
+                    status, score = "Suspicious", 30.0
+                    supplemental_warning = {
+                        "model_version": auxiliary_pointer["version"],
+                        "model_output": round(output, 6),
+                        "threshold": auxiliary_pointer["threshold"],
+                    }
             contributions = explain_model(model, value)
             components = explain_components(model, value)
         return {
@@ -200,11 +234,16 @@ class Detector:
             "revision": profile["revision"],
             "thresholds": {"suspicious": 30, "dangerous": 70},
             "model_output": round(probability, 6),
-            "score_policy_version": "risk-index-v1",
+            "score_policy_version": "risk-index-v2",
             "flags": flags,
             "model_signals": contributions,
             "model_components": components,
-            "summary": summary(kind, status),
+            "supplemental_warning": supplemental_warning,
+            "summary": (
+                "The supplemental URL classifier flagged this address. Verify the destination before sharing information or downloading files."
+                if supplemental_warning
+                else summary(kind, status)
+            ),
             "limitations": "URL features"
             + (
                 " and frozen domain popularity"
@@ -214,7 +253,11 @@ class Detector:
             + "; no webpage or live reputation checks."
             if kind == "url"
             else "English SMS spam/smishing model; broader scam coverage is not validated.",
-            "score_meaning": "Model-derived risk index; not a calibrated probability or safety guarantee.",
+            "score_meaning": (
+                "The supplemental classifier triggered the 30-point warning floor. The risk index is not a calibrated probability."
+                if supplemental_warning
+                else "Model-derived risk index; not a calibrated probability or safety guarantee."
+            ),
         }
 
 

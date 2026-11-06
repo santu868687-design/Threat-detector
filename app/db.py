@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS warning_reports (
  note TEXT NOT NULL,
  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','confirmed_false_positive','dismissed')),
  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')));
+CREATE TABLE IF NOT EXISTS protection_settings (
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ block_mode TEXT NOT NULL CHECK(block_mode IN ('confirmed','dangerous')));
+INSERT INTO protection_settings (id,block_mode) VALUES (1,'confirmed') ON CONFLICT (id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS confirmed_urls (
+ url TEXT PRIMARY KEY, reason TEXT NOT NULL, expires_at TEXT NOT NULL);
 """
 
 

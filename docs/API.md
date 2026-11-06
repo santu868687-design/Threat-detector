@@ -44,8 +44,19 @@ Successful creation returns HTTP 201 with `id`, `kind`, `input`, `source`,
 `limitations`, `model_output`, and `score_policy_version`. A duplicate navigation
 request returns its existing record. Normal web scans always create a new record.
 
-Risk is an index, not calibrated probability. See MODEL_CARD.md for its mapping.
-Results are plain data: clients must escape input/flag strings before rendering.
+Release 1.4.1 can return `supplemental_warning` with the auxiliary model
+version, output and threshold. A triggered supplemental warning raises a base
+Safe verdict to Suspicious at 30. `model_output` remains the primary
+classifier's output. The protection profile includes the supplemental model
+metadata under `models["url-threat"]` when configured.
+
+Release 1.5.0 adds `block_mode` and expiring `reviewed_threats` to the protection
+profile. A confirmed exact match returns Dangerous with `confirmed_threat: true`
+and a policy score of 100. The protection revision includes changes to the active
+rules and blocking mode.
+
+See MODEL_CARD.md for the primary risk index and EXTERNAL_URL_EVALUATION.md for
+the supplemental policy. Treat result strings as untrusted data when rendering.
 
 ## Bulk and history
 

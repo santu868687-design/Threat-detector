@@ -41,7 +41,7 @@
       <section id="protection" hidden>
         <div class="toggle-row">
           <div>
-            <strong>Live protection</strong><small>Block flagged sites after a scan</small>
+            <strong>Live protection</strong><small>Warn or block using the server's policy</small>
           </div>
           <label class="switch" for="enabled"
             ><input id="enabled" type="checkbox" /><span></span
@@ -68,7 +68,7 @@
         </details>
         <details>
           <summary>Site exceptions</summary>
-          <p>Exact hostnames, one per line. Manual scans still work.</p>
+          <p>Skip automatic model scans for these exact hostnames. Confirmed URL rules and manual scans still apply.</p>
           <textarea id="allowlist" rows="3" placeholder="example.com"></textarea
           ><button id="save-exceptions" class="secondary">
             Save exceptions

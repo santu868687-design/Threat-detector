@@ -26,6 +26,8 @@ delete the server-side token; revoke it in the dashboard as well.
 
 Histories/analytics are isolated by application user ownership. The local database
 is not encrypted; someone with access to your Windows files can read it directly.
+The protected administration page gives an authenticated operator access to scan
+records and pairing metadata for account support and moderation.
 Do not use real secrets, OTPs, banking credentials, or private messages for a
 classroom demo. CSV exports are local copies and are not removed by history deletion.
 SQLite row deletion is not guaranteed secure physical erasure.

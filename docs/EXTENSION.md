@@ -1,16 +1,26 @@
 # Browser extension setup and test guide
 
-AI PhishGuard opens a full-page interstitial when a supported top-level URL is
-classified as Suspicious or Dangerous. The page uses the extension's origin and
-shows the score, destination, and available warning signs. Close this tab leaves
-the page. Continue anyway becomes available after a 10-second precaution screen
-and permits one navigation to that exact URL in the current tab. For a trusted
-false positive, you can also add its exact hostname to Site exceptions. Pasted-link scans return a result without opening the site.
+Extension 1.4.0 shows model verdicts in the badge and popup. The default policy
+blocks confirmed exact URLs. An administrator can enable full-page interstitials
+for model Dangerous verdicts. The interstitial shows the score, reasons, and
+destination, and enables Continue anyway after ten seconds. Synced confirmed
+rules can instead stop the request at the browser network layer. Site
+exceptions skip automatic model scans. They leave confirmed URL rules in place.
+Pasted-link scans return a result without opening the site.
 
 Live scans start at navigation commit and also run on single-page-app URL changes.
-The browser can begin loading the destination before the verdict. The classifier
-evaluates URL text. If the server is unavailable, the tab has no current verdict.
-Restricted browser pages and the configured detection server are excluded.
+If the tab still reports the previous URL, the extension retries when the new
+document finishes loading. The retry reuses the history request ID. The browser
+can begin loading the destination before the verdict. A direct download may
+start without committing a document. Paste unfamiliar links into the scanner
+before opening them. Restricted browser pages and the configured detection
+server are excluded.
+
+If the popup shows Unavailable, check its error message and the server address.
+Allow the extension to access the detection server in the browser's site
+permissions. If a token was revoked or the pairing ID changed after installing,
+generate a fresh token for the current ID. Render Free may take about a minute
+to wake. A connection or scan error means that the current page has no verdict.
 
 The versioned server profile keeps the clients aligned with the active model and
 threat patterns. Local installations poll every minute. Hosted installations
@@ -49,20 +59,21 @@ form warnings, the reviewed URL list and operator report review.
 
 1. Pair against an active backend and open https://example.org. Check the popup
    and dashboard history to confirm the scan was saved.
-2. Open https://example.com with the bundled URL model. The recorded development
-   audit flags this reserved example domain as Suspicious, so it can exercise the
-   interstitial without visiting a live phishing page. Model changes can alter
-   that verdict. Close the tab from the warning page.
+2. Open https://example.org/secure/login/verify-account. This reserved-domain
+   demo address previously scored 94.18, Dangerous. Under the default policy,
+   confirm the badge and popup without an interstitial. To demonstrate the
+   countdown in an isolated demo instance, temporarily choose the Dangerous
+   mode in Administration, refresh the popup, and revisit the demo URL.
 3. Check the extension popup, warning, dashboard login, and history in portrait
    mode. Revoke the pairing token in the dashboard and confirm the extension
    reports an unavailable connection.
 4. After a free Render service has gone idle, run a pasted-link scan and verify
    that it can complete after the service wakes.
 
-Local tests cover tab replacement, stale navigation handling, pairing and retry
-deduplication. Mozilla's web-ext lint passes for the Firefox package. The mobile
-layout preview was checked at 360 pixels. Actual Android installation, a live
-Render cold start, and native interstitial behavior still require device testing.
+Local tests cover tab replacement, navigation completion retry, pairing,
+host permission errors and request deduplication. The mobile layout preview was
+checked at 360 pixels. Actual Android installation, a live Render cold start,
+and native interstitial behavior still require device testing.
 
 ## Enable public installation
 

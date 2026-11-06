@@ -92,6 +92,23 @@ def test_missing_model_is_not_safe(tmp_path):
         Detector(tmp_path).analyze("url", "https://example.com")
 
 
+def test_supplemental_model_can_raise_a_low_score_to_the_warning_floor():
+    detector = Detector(ROOT)
+    if (
+        detector.profile()["models"].get("url-threat", {}).get("version")
+        != "kaggle-domain-v1"
+    ):
+        pytest.skip("The versioned Kaggle supplemental model is not active")
+    result = detector.analyze("url", "https://example.org/help")
+    assert result["status"] == "Suspicious"
+    assert result["score"] == 30
+    assert result["model_output"] < 0.30
+    warning = result["supplemental_warning"]
+    assert warning["model_version"] == "kaggle-domain-v1"
+    assert warning["model_output"] >= warning["threshold"] == 0.87
+    assert result["revision"] == detector.profile()["revision"]
+
+
 def test_version_change_during_scan_rejects_mixed_revision_even_if_bytes_match(
     tmp_path, monkeypatch
 ):

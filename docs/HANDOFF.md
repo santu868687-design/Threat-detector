@@ -139,3 +139,25 @@ remain device checks.
 
 The follow-up 95% experiment retained both released models. The protocol and
 results are in TARGET_EXPERIMENT.md and TARGET_EXPERIMENT.json.
+
+## Detection follow-up on 5 November 2026
+
+App 1.4.1 adds the versioned supplemental URL model. Extension 1.3.1 retries
+after navigation completion if the tab still held the previous URL at commit.
+The retry uses the same history request ID. The popup now keeps the current
+page's error visible after the protection profile recovers and explains missing
+server host access.
+
+The paired API produced 397 verdicts and rejected three malformed Kaggle inputs.
+It warned on 76 of 99 valid phishing samples and 9 of 10 public URLhaus records.
+The separate 35,000-row historical holdout produced 83.69% accuracy, 67.22%
+precision, 82.08% recall and a 15.67% benign false-positive rate at the warning
+threshold. See EXTERNAL_URL_EVALUATION.md for counts, provenance and limitations.
+
+56 Python and 37 JavaScript tests passed. Firefox packaging lint had zero
+errors, warnings and notices. The worker connected to actual loopback Flask in a
+browser API harness. A reserved-domain demo URL returned Dangerous at 94.18,
+triggered the block after retry, and enforced the 10-second override. Two API
+calls created one history row. Native browser and hosted device retests are
+pending. Refresh the backend for the new model, update the extension, and use
+the safe demonstration in DEMO.md.

@@ -54,6 +54,10 @@ function versionLess(a, b) {
 }
 async function request(path, config, options = {}) {
   const origin = backendURL(config.backend);
+  const server = new URL(origin);
+  if (extension.permissions &&
+      !(await extension.permissions.contains({ origins: [server.protocol + "//" + server.hostname + "/*"] })))
+    throw new Error("Allow this extension to access your detection server in the browser's site permissions.");
   const retryable = origin.startsWith("https:") &&
     (!options.method || ["/api/scan", "/api/warning-reports"].includes(path));
   const original = retryable ? await settings() : null;
@@ -100,16 +104,24 @@ async function badge(tabId, text, color, title) {
   } catch {}
 }
 async function blockTab(tabId, url, entry, generation) {
-  if (!entry.blockURL) return;
+  if (!entry.blockURL) return true;
   const current = await extension.tabs.get(tabId);
-  if (current.url === url && (!current.pendingUrl || current.pendingUrl === url) &&
-      generation === userGeneration)
-    await extension.tabs.update(tabId, { url: entry.blockURL });
+  if (current.url !== url || (current.pendingUrl && current.pendingUrl !== url) ||
+      generation !== userGeneration) return false;
+  await extension.tabs.update(tabId, { url: entry.blockURL });
+  return true;
+}
+function shouldBlock(result, profile, config, host) {
+  return config.enabled && (result.confirmed_threat === true ||
+    (profile.block_mode === "dangerous" && result.status === "Dangerous" &&
+      !config.allowlist.includes(host)));
 }
 async function clearCached() {
   const cached = await extension.storage.session.get(null);
   const keys = Object.keys(cached).filter((k) => k.startsWith("tab:"));
-  if (keys.length) await extension.storage.session.remove(keys);
+  const failures = Object.keys(cached).filter((k) => k.startsWith("scan-error:"));
+  if (keys.length || failures.length)
+    await extension.storage.session.remove([...keys, ...failures]);
   for (const key of keys) {
     const id = Number(key.slice(4));
     await badge(
@@ -137,13 +149,13 @@ function refreshReviewedRules() {
         const url = new URL(entry.url);
         if (!(Date.parse(entry.expires_at) > Date.now()) ||
             !supported(url.href) || url.origin === backendURL(config.backend) ||
-            url.username || url.password || url.hash || url.href.length > 500 ||
-            config.allowlist.includes(url.hostname)) continue;
+            url.username || url.password || url.hash || url.href.length > 500) continue;
         const escaped = url.href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         addRules.push({
           id: addRules.length + 1,
           action: { type: "block" },
-          condition: { regexFilter: "^" + escaped + "$", isUrlFilterCaseSensitive: true, resourceTypes: ["main_frame"] },
+          condition: { regexFilter: "^" + escaped + "$", isUrlFilterCaseSensitive: true,
+            resourceTypes: ["main_frame", "sub_frame", "xmlhttprequest", "other"] },
         });
       } catch {}
     }
@@ -270,8 +282,6 @@ async function doScan(tabId, url, force = false, navigationId = "") {
   }
   try {
     const profile = await sync(config);
-    if (!profile.models.url)
-      throw new Error("The URL model is unavailable.");
     const key = "tab:" + tabId;
     const saved = (await extension.storage.session.get(key))[key];
     if (operationGeneration !== userGeneration)
@@ -293,7 +303,9 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       saved.account === config.token &&
       Date.now() - saved.at < TTL
     ) {
-      await blockTab(tabId, url, saved, operationGeneration);
+      if (!shouldBlock(saved.result, profile, config, host)) saved.blockURL = null;
+      if (!(await blockTab(tabId, url, saved, operationGeneration)))
+        return { error: "Page changed before the warning could be shown.", retryNavigation: true };
       if (!saved.blockURL) await armFormGuard(tabId, url, saved.result);
       return saved.result;
     }
@@ -324,7 +336,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       };
     const current = await extension.tabs.get(tabId);
     if (current.url !== url)
-      return { error: "Page changed during the scan. Scan the current page." };
+      return { error: "Page changed during the scan. Scan the current page.", retryNavigation: true };
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -335,12 +347,12 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       revision: result.revision,
       at: Date.now(),
       account: config.token,
-      blockURL: latest.enabled && !latest.allowlist.includes(host) &&
-        ["Suspicious", "Dangerous"].includes(result.status)
+      blockURL: shouldBlock(result, currentProfile, latest, host)
         ? extension.runtime.getURL("blocked.html") + "#" + crypto.randomUUID()
         : null,
     };
     await extension.storage.session.set({ [key]: entry });
+    await extension.storage.session.remove("scan-error:" + tabId);
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -355,7 +367,8 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       COLORS[result.status],
       `AI PhishGuard — ${result.status} (${result.score}/100)`,
     );
-    await blockTab(tabId, url, entry, operationGeneration);
+    if (!(await blockTab(tabId, url, entry, operationGeneration)))
+      return { error: "Page changed before the warning could be shown.", retryNavigation: true };
     if (!entry.blockURL) await armFormGuard(tabId, url, result);
     if (operationGeneration !== userGeneration)
       return {
@@ -363,25 +376,24 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       };
     return result;
   } catch (error) {
+    const message = /fetch|NetworkError/i.test(error.message)
+      ? "Could not reach the detection server. Check the paired address and your connection."
+      : error.message;
     const latest = await settings();
     if (
       latest.token === config.token &&
       operationGeneration === userGeneration
     ) {
-      await extension.storage.session.remove("tab:" + tabId);
-      await extension.storage.session.set({ syncError: error.message });
-      await badge(
-        tabId,
-        "–",
-        COLORS.Unavailable,
-        "AI PhishGuard — analysis unavailable",
-      );
+      const tab = await extension.tabs.get(tabId).catch(() => null);
+      if (tab?.url === url && (!tab.pendingUrl || tab.pendingUrl === url)) {
+        await extension.storage.session.remove("tab:" + tabId);
+        await extension.storage.session.set({
+          ["scan-error:" + tabId]: { url, account: config.token, message },
+        });
+        await badge(tabId, "–", COLORS.Unavailable, "AI PhishGuard — analysis unavailable");
+      }
     }
-    return {
-      error: error.message.includes("fetch")
-        ? "Detection server unavailable. Check your connection."
-        : error.message,
-    };
+    return { error: message };
   }
 }
 async function scan(tabId, url, force = false, navigationId = "") {
@@ -401,14 +413,35 @@ ensureAlarm();
 extension.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
 extension.runtime.onInstalled.addListener(ensureAlarm);
 extension.runtime.onStartup.addListener(ensureAlarm);
+const committedScans = new Map();
 extension.webNavigation.onCommitted.addListener((details) => {
-  if (details.frameId === 0)
-    scan(
-      details.tabId,
-      details.url,
-      false,
-      details.documentId || String(details.timeStamp),
-    ).catch(() => {});
+  if (details.frameId !== 0) return;
+  committedScans.delete(details.tabId);
+  if (!supported(details.url)) return;
+  const id = details.documentId || crypto.randomUUID();
+  const task = scan(details.tabId, details.url, false, id).catch(() => ({}));
+  committedScans.set(details.tabId, { url: details.url, id, documentId: details.documentId, task });
+});
+extension.webNavigation.onCompleted.addListener(async (details) => {
+  if (details.frameId !== 0 || !supported(details.url)) return;
+  const committed = committedScans.get(details.tabId);
+  if (committed && (committed.url !== details.url ||
+      (details.documentId && committed.documentId && details.documentId !== committed.documentId))) return;
+  try {
+    // A commit can arrive before tabs.get reflects the new document. Complete
+    // the same scan once the tab has settled, with the same history request ID.
+    if (committed) {
+      const result = await committed.task;
+      if (committedScans.get(details.tabId) !== committed || !result.retryNavigation) return;
+    }
+    const tab = await extension.tabs.get(details.tabId);
+    if (tab.url === details.url && (!tab.pendingUrl || tab.pendingUrl === details.url))
+      await scan(details.tabId, details.url, false, committed?.id || details.documentId || crypto.randomUUID());
+  } catch {
+    // The tab can close between the navigation event and the lookup.
+  } finally {
+    if (committedScans.get(details.tabId) === committed) committedScans.delete(details.tabId);
+  }
 });
 extension.webNavigation.onHistoryStateUpdated.addListener((details) => {
   if (details.frameId === 0)
@@ -420,7 +453,8 @@ extension.webNavigation.onHistoryStateUpdated.addListener((details) => {
     ).catch(() => {});
 });
 extension.tabs.onRemoved.addListener((tabId) => {
-  extension.storage.session.remove("tab:" + tabId);
+  committedScans.delete(tabId);
+  extension.storage.session.remove(["tab:" + tabId, "scan-error:" + tabId]);
 });
 extension.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "protection-sync") return;
@@ -532,9 +566,13 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
         active: true,
         currentWindow: true,
       });
-      const cached = tab
-        ? (await extension.storage.session.get("tab:" + tab.id))["tab:" + tab.id]
-        : null;
+      const tabKey = "tab:" + tab?.id;
+      const failureKey = "scan-error:" + tab?.id;
+      const stored = tab ? await extension.storage.session.get([tabKey, failureKey]) : {};
+      const cached = stored[tabKey];
+      const failure = stored[failureKey];
+      const scanError = failure?.url === tab?.url && failure?.account === config.token
+        ? failure.message : "";
       return {
         config: {
           backend: config.backend,
@@ -544,9 +582,11 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
         },
         profile,
         error,
+        scanError,
         extensionId: pairingId,
         tab: { id: tab?.id, url: tab?.url },
-        result: cached?.url === tab?.url ? cached.result : null,
+        result: cached?.url === tab?.url && cached?.account === config.token &&
+          cached?.revision === profile?.revision ? cached.result : null,
       };
     }
     if (message.type === "PAIR") {

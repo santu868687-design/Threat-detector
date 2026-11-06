@@ -1,0 +1,7 @@
+{
+  "artifact": "url-threat-kaggle-v1.joblib",
+  "version": "kaggle-domain-v1",
+  "sha256": "e206390a9e7cda1ba7ff0eb949db37a1305cea948610e8ba3e3850456bc3d563",
+  "threshold": 0.87,
+  "feature_schema": "url-context-v4"
+}

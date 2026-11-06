@@ -46,21 +46,24 @@ def main():
         )
     ]
     allowed.append(ROOT / "data" / "sources.json")
-    for kind in ("url", "message"):
+    kinds = ["url", "message"]
+    if (ROOT / "models" / "url-threat-current.json").exists():
+        kinds.append("url-threat")
+    for kind in kinds:
         pointer_file = ROOT / "models" / f"{kind}-current.json"
         pointer = json.loads(pointer_file.read_text(encoding="utf-8"))
-        for key in ("artifact", "report"):
+        for key in ("artifact", "report") if kind != "url-threat" else ("artifact",):
             if Path(pointer[key]).name != pointer[key]:
                 raise ValueError("Invalid model path")
         artifact = ROOT / "models" / pointer["artifact"]
         if hashlib.sha256(artifact.read_bytes()).hexdigest() != pointer["sha256"]:
             raise ValueError("Model checksum mismatch")
-        allowed += [
-            pointer_file,
-            artifact,
-            ROOT / "models" / pointer["report"],
-            ROOT / "models" / f"{kind}-report.json",
-        ]
+        allowed += [pointer_file, artifact]
+        if kind != "url-threat":
+            allowed += [
+                ROOT / "models" / pointer["report"],
+                ROOT / "models" / f"{kind}-report.json",
+            ]
     files = sorted(set(allowed))
     manifest = {
         str(p.relative_to(ROOT)).replace("\\", "/"): hashlib.sha256(

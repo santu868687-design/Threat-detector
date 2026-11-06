@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI PhishGuard administration</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body>
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">{% endmacro %}
+{% macro account_field() %}<input type="hidden" name="user_id" value="{{ account.id }}">{% endmacro %}
+<main class="admin-shell">
+  <header><a href="/">← Dashboard</a><h1>PhishGuard administration</h1></header>
+  {% if not admin %}
+  <section class="panel">
+    <h2>Operator access</h2>
+    {% if not configured %}<p>Set PHISHGUARD_REVIEW_KEY on the server to enable administration.</p>
+    {% elif not signed_in %}<p><a href="/">Sign in to the dashboard</a> before unlocking administration.</p>
+    {% else %}
+    <form action="{{ url_for('admin_action', action='unlock') }}" method="post">
+      {{ csrf() }}
+      <label for="key">Operator key</label>
+      <input id="key" name="key" type="password" maxlength="512" autocomplete="current-password" required>
+      <button class="button primary">Unlock for 15 minutes</button>
+    </form>
+    {% endif %}
+  </section>
+  {% else %}
+  <form action="{{ url_for('admin_action', action='lock') }}" method="post">{{ csrf() }}<button class="button">Lock administration</button></form>
+  <section class="panel">
+    <h2>Browser protection</h2>
+    <form action="{{ url_for('admin_action', action='policy') }}" method="post">
+      {{ csrf() }}
+      <label for="mode">Automatic blocking</label>
+      <select id="mode" name="mode">
+        <option value="confirmed" {% if mode == 'confirmed' %}selected{% endif %}>Confirmed exact URLs only</option>
+        <option value="dangerous" {% if mode == 'dangerous' %}selected{% endif %}>Confirmed URLs and model Dangerous verdicts</option>
+      </select>
+      <button class="button primary">Save protection mode</button>
+    </form>
+    <p>Model warnings remain visible in the extension. Exact rules apply after the browser syncs its protection profile.</p>
+    <h3>Confirmed malicious URLs</h3>
+    <form action="{{ url_for('admin_action', action='add-rules') }}" method="post">
+      {{ csrf() }}
+      <label for="urls">Verified URLs, one per line</label>
+      <textarea id="urls" name="urls" rows="4" maxlength="51000" required></textarea>
+      <label for="reason">Evidence or source</label><input id="reason" name="reason" maxlength="160" required>
+      <label for="hours">Expiry in hours</label><input id="hours" name="hours" type="number" min="1" max="168" value="24" required>
+      <button class="button primary">Save exact URL rules</button>
+    </form>
+    <ul class="admin-items">
+    {% for rule in rules %}
+      <li><code>{{ rule.url }}</code><p>{{ rule.reason }} · Expires {{ rule.expires_at }}</p>
+        <form action="{{ url_for('admin_action', action='remove-rule') }}" method="post">{{ csrf() }}
+          <input type="hidden" name="url" value="{{ rule.url }}"><button class="button">Remove rule</button>
+        </form>
+      </li>
+    {% else %}<li>No administrator rules saved.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>Warning reports</h2>
+    <form method="get">
+      <label for="state">Review state</label>
+      <select id="state" name="state">{% for value in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ value | replace('_', ' ') | capitalize }}</option>{% endfor %}</select>
+      <button class="button">Filter reports</button>
+    </form>
+    <ul class="admin-items">
+    {% for report in reports %}
+      <li><code>{{ report.input }}</code><p>{{ report.status }} · {{ report.model_version }} · {{ report.note }}</p>
+      {% if report.state == 'pending' %}
+      <form action="{{ url_for('admin_action', action='review') }}" method="post">{{ csrf() }}
+        <input type="hidden" name="report_id" value="{{ report.id }}">
+        <button class="button" name="decision" value="confirmed_false_positive">Confirm false positive</button>
+        <button class="button" name="decision" value="dismissed">Dismiss</button>
+      </form>
+      {% endif %}</li>
+    {% else %}<li>No reports in this state.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>Accounts and data</h2>
+    <form method="get"><label for="q">Search usernames</label><input id="q" name="q" value="{{ query }}" maxlength="32"><button class="button">Search</button></form>
+    <ul class="admin-items">
+    {% for user in users %}<li><a href="{{ url_for('admin_page', user_id=user.id) }}#account">{{ user.username }}</a> · {{ user.created_at }}</li>
+    {% else %}<li>No matching accounts.</li>{% endfor %}
+    </ul>
+  </section>
+  {% if account %}
+  <section class="panel" id="account">
+    <h2>{{ account.username }}</h2>
+    <h3>Extension pairings</h3>
+    <ul class="admin-items">
+    {% for token in tokens %}
+      <li><code>{{ token.extension_id }}</code> · {{ token.created_at }}
+        <form action="{{ url_for('admin_action', action='revoke-token') }}" method="post">{{ csrf() }}{{ account_field() }}
+          <input type="hidden" name="row_id" value="{{ token.id }}"><button class="button">Revoke pairing</button>
+        </form>
+      </li>
+    {% else %}<li>No pairings.</li>{% endfor %}
+    </ul>
+    <form action="{{ url_for('admin_action', action='revoke-all') }}" method="post">{{ csrf() }}{{ account_field() }}
+      <label for="revoke-confirm">Type REVOKE to disconnect all pairings</label><input id="revoke-confirm" name="confirm" required>
+      <button class="button">Revoke all pairings</button>
+    </form>
+    <h3>Recent scan records</h3>
+    <ul class="admin-items">
+    {% for scan in scans %}
+      <li><code>{{ scan.input }}</code><p>{{ scan.kind }} · {{ scan.status }} · {{ scan.score }} · {{ scan.created_at }}</p>
+        <form action="{{ url_for('admin_action', action='delete-scan') }}" method="post">{{ csrf() }}{{ account_field() }}
+          <input type="hidden" name="row_id" value="{{ scan.id }}"><button class="button">Delete scan</button>
+        </form>
+      </li>
+    {% else %}<li>No scans.</li>{% endfor %}
+    </ul>
+    <form action="{{ url_for('admin_action', action='clear-history') }}" method="post">{{ csrf() }}{{ account_field() }}
+      <label for="history-confirm">Type DELETE to clear all scan history</label><input id="history-confirm" name="confirm" required>
+      <button class="button">Clear history</button>
+    </form>
+  </section>
+  {% endif %}
+  {% endif %}
+</main>
+</body>
+</html>

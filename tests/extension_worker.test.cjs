@@ -14,7 +14,7 @@ function environment() {
     },
     session: {},
   };
-  let handler, alarmHandler;
+  let handler, alarmHandler, onCommit, onComplete;
   let rules = [];
   const badgeText = [],
     warnings = [],
@@ -29,8 +29,11 @@ function environment() {
     revision: "rev1",
     models: { url: { version: "v1" } },
     policy_version: "1.0.0",
+    block_mode: "dangerous",
   };
   let offline = false;
+  let serverPermission = true;
+  let scanError = "";
   let coldResponses = 0;
   let historyRows = [];
   const storage = (area) => ({
@@ -63,6 +66,7 @@ function environment() {
   });
   const chrome = {
     storage: { local: storage("local"), session: storage("session") },
+    permissions: { async contains() { return serverPermission; } },
     runtime: {
       id: "a".repeat(32),
       getManifest: () => ({ version: "1.0.0" }),
@@ -116,7 +120,8 @@ function environment() {
       },
     },
     webNavigation: {
-      onCommitted: { addListener() {} },
+      onCommitted: { addListener(f) { onCommit = f; } },
+      onCompleted: { addListener(f) { onComplete = f; } },
       onHistoryStateUpdated: { addListener() {} },
     },
   };
@@ -127,6 +132,8 @@ function environment() {
       coldResponses--;
       return { ok: false, status: 503, json: async () => { throw new Error("HTML"); } };
     }
+    if (scanError && url.endsWith("/api/scan"))
+      return { ok: false, status: 400, json: async () => ({ error: scanError }) };
     return {
       ok: true,
       async json() {
@@ -180,8 +187,12 @@ function environment() {
   return {
     stores,
     call,
+    onCommit: (event) => onCommit(event),
+    onComplete: (event) => onComplete(event),
     getRules: () => rules,
     setColdResponses(n) { coldResponses = n; },
+    setServerPermission(value) { serverPermission = value; },
+    setScanError(value) { scanError = value; },
     advance: (ms) => { now += ms; },
     runScan,
     blockedDetails: (type = "GET_BLOCK") => new Promise((resolve) => handler(
@@ -410,12 +421,23 @@ test("history response cannot cross an account disconnect", async () => {
   assert.equal(result.scans, undefined);
 });
 
-test("Suspicious also blocks, and an account switch removes the block details", async () => {
+test("model warnings remain visible without blocking in confirmed-only mode", async () => {
   const e = environment();
+  e.setProfile({ block_mode: "confirmed" });
   e.setResult({ status: "Suspicious", score: 40 });
+  assert.equal((await e.call({ type: "SCAN" })).status, "Suspicious");
+  e.setResult({ status: "Dangerous", score: 84.93, input: "https://chatgpt.com/" });
+  assert.equal((await e.call({ type: "SCAN" })).status, "Dangerous");
+  assert.equal(e.warnings.length, 0);
+});
+
+test("confirmed threats still block in confirmed-only mode and disconnect clears their details", async () => {
+  const e = environment();
+  e.setProfile({ block_mode: "confirmed" });
+  e.setResult({ status: "Dangerous", score: 100, confirmed_threat: true });
   await e.call({ type: "SCAN" });
   assert.match(e.warnings[0].url, /blocked[.]html#/);
-  assert.equal((await e.blockedDetails()).result.status, "Suspicious");
+  assert.equal((await e.blockedDetails()).result.confirmed_threat, true);
   await e.call({ type: "DISCONNECT" });
   assert.equal((await e.blockedDetails()).result, undefined);
 });
@@ -457,6 +479,7 @@ test("Continue waits ten seconds and permits only one navigation in the blocked 
 test("reviewed rules match an exact top-level URL and expire offline", async () => {
   const e = environment();
   const url = "https://example.org/Review?x=1";
+  e.stores.local.allowlist = ["example.org"];
   e.setProfile({ reviewed_threats: [
     { url, expires_at: new Date(Date.now() + 60_000).toISOString() },
     { url: "https://example.org/expired", expires_at: "2000-01-01T00:00:00Z" },
@@ -467,6 +490,7 @@ test("reviewed rules match an exact top-level URL and expire offline", async () 
   const match = new RegExp(rule.condition.regexFilter);
   assert.equal(rule.action.type, "block");
   assert.equal(rule.condition.resourceTypes[0], "main_frame");
+  assert.ok(rule.condition.resourceTypes.includes("other"));
   assert.ok(match.test(url));
   assert.ok(!match.test(url + "2"));
   assert.ok(!match.test("https://example.org/review?x=1"));
@@ -488,4 +512,44 @@ test("a message-linked block arms the local form guard after the timed continuat
   await e.runScan(1, "https://example.com", false, "form-guard");
   assert.equal(e.scripts.length, 1);
   assert.equal(e.scripts[0].args[0], "https://example.com");
+});
+
+test("a stale tab at commit is retried at completion and a dangerous URL is blocked", async () => {
+  const e = environment();
+  const url = "https://example.org/flagged";
+  e.setResult({ status: "Dangerous", score: 95 });
+  const event = { tabId: 1, frameId: 0, documentId: "test-document", url };
+  e.onCommit(event);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(e.warnings.length, 0);
+  e.setCurrentUrl(url);
+  await e.onComplete(event);
+  assert.match(e.warnings.at(-1).url, /blocked[.]html#/);
+  const scans = e.requests.filter((r) => r.url.endsWith("/api/scan"));
+  assert.equal(scans.length, 2);
+  assert.equal(JSON.parse(scans[0].options.body).request_id, JSON.parse(scans[1].options.body).request_id);
+});
+
+test("withheld server host permission shows an actionable connection error", async () => {
+  const e = environment();
+  e.setServerPermission(false);
+  const state = await e.call({ type: "GET_STATE" });
+  assert.match(state.error, /access your detection server/);
+  assert.equal(state.result, null);
+  assert.equal(e.requests.length, 0);
+});
+
+test("a successful profile refresh does not erase the current page's scan failure", async () => {
+  const e = environment();
+  e.setScanError("Scan rejected by the server.");
+  await e.call({ type: "SCAN" });
+  const unavailable = await e.call({ type: "GET_STATE" });
+  assert.equal(unavailable.error, "");
+  assert.equal(unavailable.scanError, "Scan rejected by the server.");
+  assert.equal(unavailable.result, null);
+  e.setScanError("");
+  await e.call({ type: "SCAN" });
+  const recovered = await e.call({ type: "GET_STATE" });
+  assert.equal(recovered.scanError, "");
+  assert.equal(recovered.result.status, "Safe");
 });

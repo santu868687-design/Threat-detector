@@ -6,8 +6,12 @@ messages. Includes a Flask dashboard and a Chrome, Edge and Firefox Manifest V3 
 For hosted use, follow the [Render deployment guide](docs/RENDER.md).
 For Firefox Android, follow the [extension signing and phone setup guide](docs/EXTENSION.md).
 The follow-up model comparison is recorded in the [95% target experiment](docs/TARGET_EXPERIMENT.md).
+The broader URL warning benchmark and provider replay are recorded in
+the [external URL evaluation](docs/EXTERNAL_URL_EVALUATION.md).
 
 See [message verification, reviewed blocks and warning reports](docs/PROTECTION_FEATURES.md) for setup and demo cases.
+Use [Administration](docs/ADMIN.md) to manage browser blocking, confirmed URL
+rules, warning reports, and account data.
 
 ## Features
 
@@ -72,7 +76,7 @@ web app does not revoke an extension token; revoke it explicitly in the dashboar
 
 ## Automatic protection updates
 
-Every scan uses the backend's current model. The extension polls locally every
+Every scan uses the backend's current models. The extension polls locally every
 minute and refreshes hosted profiles during use. New model pointers,
 thresholds, release metadata, or threat patterns change the revision and invalidate
 cached results. Model artifacts switch through atomic pointer files.
@@ -114,4 +118,6 @@ It does not fetch webpages, follow redirects, check live reputation or inspect
 downloads. Historical dataset metrics do not guarantee performance on new threats.
 The message model is evaluated on English SMS spam/smishing, not every scam category. A Safe
 result means low detected risk, not proof of legitimacy. Warnings appear after
-navigation and cannot prevent the initial page load.
+navigation. Direct downloads can start without a page committing, so use the
+extension's pasted-link scanner to assess an unfamiliar download URL before
+opening it.

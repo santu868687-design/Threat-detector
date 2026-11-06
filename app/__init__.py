@@ -19,11 +19,12 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .admin import register_admin
 from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
 from .extension_install import STORES, release_xpi, store_link
 from .message_context import match_message, message_evidence
-from .reviewed_threats import reviewed_threats
+from .reviewed_threats import exact_url, protection_policy, protection_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_ID = r"[a-p]{32}"
@@ -158,8 +159,14 @@ def create_app(test_config=None):
             return api_error("Cross-origin browser requests are not permitted.", 403)
         if request.method in ("POST", "PUT", "PATCH", "DELETE") and not g.extension:
             expected = session.get("csrf_token")
-            supplied = request.headers.get("X-CSRF-Token", "")
-            if not expected or not secrets.compare_digest(expected, supplied):
+            supplied = (
+                request.form.get("csrf_token", "")
+                if request.path.startswith("/admin/")
+                else request.headers.get("X-CSRF-Token", "")
+            )
+            if not expected or not secrets.compare_digest(
+                expected.encode(), supplied.encode()
+            ):
                 return api_error(
                     "Session expired. Refresh the page and try again.", 403
                 )
@@ -331,6 +338,45 @@ def create_app(test_config=None):
         get_db().execute("SELECT 1")
         return jsonify(ok=True)
 
+    def active_policy():
+        return protection_policy(ROOT, get_db(), request.host.split(":")[0])
+
+    def analyze(kind, value):
+        detector = app.extensions["detector"]
+        if kind != "url":
+            return detector.analyze(kind, value)
+        policy = active_policy()
+        if isinstance(value, str) and len(value.strip()) <= 4096:
+            try:
+                url = exact_url(value.strip(), request.host.split(":")[0])
+            except ValueError:
+                url = None
+            if url:
+                for entry in policy["reviewed_threats"]:
+                    if entry["url"] == url:
+                        profile = protection_profile(detector.profile(), policy)
+                        return {
+                            "kind": "url",
+                            "input": url,
+                            "score": 100,
+                            "status": "Dangerous",
+                            "confirmed_threat": True,
+                            "model_version": "operator-reviewed",
+                            "policy_version": profile.get("policy_version", "reviewed"),
+                            "revision": profile["revision"],
+                            "flags": [entry["reason"]],
+                            "model_signals": [],
+                            "thresholds": {"suspicious": 30, "dangerous": 70},
+                            "summary": "This exact URL matches an active confirmed threat rule.",
+                            "score_meaning": "Confirmed URL rule; the score is a policy value.",
+                            "limitations": "Exact URL reputation match. No file contents were inspected.",
+                        }
+        result = detector.analyze(kind, value)
+        result["revision"] = protection_profile(
+            {"revision": result["revision"]}, policy
+        )["revision"]
+        return result
+
     @app.get("/api/protection-profile")
     @authenticated
     def profile():
@@ -344,9 +390,8 @@ def create_app(test_config=None):
         )
         return jsonify(
             message_context_revision=latest_message["id"],
-            **app.extensions["detector"].profile(),
+            **protection_profile(app.extensions["detector"].profile(), active_policy()),
             account={"id": g.user["id"], "username": g.user["username"]},
-            reviewed_threats=reviewed_threats(ROOT, request.host.split(":")[0]),
         )
 
     @app.post("/api/scan")
@@ -372,7 +417,7 @@ def create_app(test_config=None):
             )
             if old:
                 return jsonify(scan_dict(old))
-        result = app.extensions["detector"].analyze(kind, data.get("input", ""))
+        result = analyze(kind, data.get("input", ""))
         if kind == "message":
             result["message_verification"] = message_evidence(result["input"])
         else:
@@ -445,6 +490,8 @@ def create_app(test_config=None):
                 (decision, report_id),
             )
             return bool(updated.rowcount)
+
+    register_admin(app, ROOT, list_reports, record_review)
 
     @app.route("/api/operator/warning-reports", methods=["GET", "PATCH"])
     def operator_reports():
@@ -531,7 +578,7 @@ def create_app(test_config=None):
         results = []
         for i, value in enumerate(values, 1):
             try:
-                result = app.extensions["detector"].analyze("url", value)
+                result = analyze("url", value)
                 results.append(
                     {"row": i, "result": record_scan(g.user["id"], result, "bulk")}
                 )

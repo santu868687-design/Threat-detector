@@ -71,7 +71,7 @@ async function refresh() {
   $("enabled").checked = current.config.enabled;
   $("allowlist").value = current.config.allowlist.join("\n");
   $("current-url").textContent = current.tab.url || "No website selected";
-  $("error").textContent = current.error || "";
+  $("error").textContent = current.error || current.scanError || "";
   $("sync-status").textContent = current.profile
     ? `Paired to ${current.profile.account?.username || "your account"} · synchronized`
     : "Protection unavailable";

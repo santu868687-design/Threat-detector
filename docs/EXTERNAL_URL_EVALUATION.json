@@ -1,0 +1,78 @@
+{
+  "corpus_sha256": "d83ce942075dd63ed4d11560cfdcd9d512caa3d680e292f22cab484e8f074d01",
+  "baseline_version": "20261103T195827Z",
+  "group_seed": 71,
+  "train_rows": 140000,
+  "validation_rows": 30000,
+  "test_rows": 35000,
+  "domain_groups_overlap": 0,
+  "supplemental_threshold": 0.87,
+  "selection": "Maximize validation warning recall with at most +2 percentage points validation benign false positives; freeze before evaluating test.",
+  "baseline": {
+    "samples": 35000,
+    "accuracy": 0.7418571428571429,
+    "precision": 0.5521889844652715,
+    "recall": 0.43673842404549146,
+    "false_positive_rate": 0.138676844783715,
+    "per_class": {
+      "benign": {
+        "count": 25152,
+        "warnings": 3488
+      },
+      "defacement": {
+        "count": 4996,
+        "warnings": 1505
+      },
+      "phishing": {
+        "count": 3816,
+        "warnings": 1810
+      },
+      "malware": {
+        "count": 1036,
+        "warnings": 986
+      }
+    }
+  },
+  "combined": {
+    "samples": 35000,
+    "accuracy": 0.8369428571428571,
+    "precision": 0.6721829521829522,
+    "recall": 0.8207757920389926,
+    "false_positive_rate": 0.15672709923664122,
+    "per_class": {
+      "benign": {
+        "count": 25152,
+        "warnings": 3942
+      },
+      "defacement": {
+        "count": 4996,
+        "warnings": 4368
+      },
+      "phishing": {
+        "count": 3816,
+        "warnings": 2720
+      },
+      "malware": {
+        "count": 1036,
+        "warnings": 995
+      }
+    }
+  },
+  "urlhaus_public_records": {
+    "record_ids": [
+      "4057018",
+      "4057017",
+      "4057016",
+      "4057079",
+      "4057076",
+      "4057056",
+      "4057052",
+      "4057051",
+      "4057050",
+      "4057048"
+    ],
+    "tested": 10,
+    "baseline_warnings": 9,
+    "combined_warnings": 9
+  }
+}

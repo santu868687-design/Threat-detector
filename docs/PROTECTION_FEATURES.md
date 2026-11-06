@@ -29,7 +29,8 @@ Organization sources: [India Post](https://www.indiapost.gov.in/),
 
 ## Reviewed fast block list
 
-The operator maintains config/reviewed_threats.json. Each entry has an exact
+The operator manages active rules in [Administration](ADMIN.md). A bundled
+config/reviewed_threats.json can also supply read-only rules. Each entry has an exact
 HTTP(S) URL, a short review reason, and a future UTC expiry. The shipped list
 is empty. To demo safely, use https://example.org/phishguard-demo as a temporary
 synthetic entry, label it as a demonstration in the reason, and set its expiry
@@ -45,11 +46,11 @@ to a few minutes from the test. The entry format is:
 ]
 ```
 
-For Render, commit the reviewed file and redeploy. Pair the extension and open
-its popup to refresh the profile and install the rules. Exact reviewed matches
-use the browser's native blocked page. Scored warnings still use the PhishGuard
-interstitial and timed Continue anyway. Site exceptions and protection pause
-also affect the reviewed list. Session rules can work during a Render cold
+Pair the extension and open its popup to refresh the profile and install the
+rules. Exact reviewed matches use the browser's native blocked page. Optional
+model Dangerous blocking uses the PhishGuard interstitial and timed Continue
+anyway. Pausing protection removes session rules. Site exceptions apply to model
+scans. Session rules can work during a Render cold
 start after synchronization. Expired entries are removed on the next extension
 alarm or profile refresh. Browser suspension can delay alarm delivery.
 

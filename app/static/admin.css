@@ -1,0 +1,17 @@
+.admin-shell {
+  width: min(940px, calc(100% - 32px));
+  margin: 36px auto;
+  display: grid;
+  gap: 20px;
+}
+.admin-shell .panel { padding: 24px; }
+.admin-shell form { margin: 12px 0; }
+.admin-shell form input:not([type="hidden"]),
+.admin-shell form select, .admin-shell form textarea {
+  display: block;
+  width: min(100%, 620px);
+  margin: 4px 0 12px;
+}
+.admin-items { padding-left: 20px; }
+.admin-items li { margin-bottom: 12px; overflow-wrap: anywhere; }
+.admin-shell h3 { margin-top: 24px; }

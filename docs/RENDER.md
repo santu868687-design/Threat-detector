@@ -2,7 +2,8 @@
 
 The repository includes a Render Blueprint for a free Python web service and a
 free PostgreSQL database. The web service uses Gunicorn, loads the release
-models shipped with the repository, and checks both models during the build.
+models shipped with the repository, and checks the active model artifacts during
+the build.
 
 1. Push the prepared repository to a Git provider supported by Render.
 2. In Render, create a Blueprint and select the repository and branch. Review
