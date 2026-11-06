@@ -23,6 +23,26 @@ def test_admin_requires_operator_key_and_csrf(app, alice, bob):
     assert b"Accounts and data" not in a.get("/admin").data
 
 
+def test_admin_form_preserves_same_origin_and_rejects_cross_site(app, alice):
+    app.config["REVIEW_KEY"] = KEY
+    client, csrf = alice
+    assert client.get("/admin").headers["Referrer-Policy"] == "same-origin"
+    assert client.get("/api/session").headers["Referrer-Policy"] == "no-referrer"
+    fields = {"csrf_token": csrf, "key": KEY}
+    for origin in ("null", "https://unrelated.example"):
+        response = client.post("/admin/unlock", data=fields, headers={"Origin": origin})
+        assert response.status_code == 403
+        assert (
+            response.json["error"] == "Cross-origin browser requests are not permitted."
+        )
+    assert (
+        client.post(
+            "/admin/unlock", data=fields, headers={"Origin": "http://localhost"}
+        ).status_code
+        == 303
+    )
+
+
 def test_admin_exact_rule_precedes_model_and_expires(app, alice):
     app.config["REVIEW_KEY"] = KEY
     client, csrf = alice

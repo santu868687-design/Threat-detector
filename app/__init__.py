@@ -177,7 +177,11 @@ def create_app(test_config=None):
             response.headers["X-PhishGuard-User"] = str(g.user["id"])
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        # Native form POSTs inherit the document policy. no-referrer can
+        # serialize their Origin as null, even for this same-origin form.
+        response.headers["Referrer-Policy"] = (
+            "same-origin" if request.endpoint == "admin_page" else "no-referrer"
+        )
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
