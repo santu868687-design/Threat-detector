@@ -1,0 +1,11 @@
+{
+  "artifact": "url-page-expanded.joblib",
+  "version": "url-page-experiment-v2",
+  "feature_schema": "url-page-v2",
+  "threshold": 0.2526107565425858,
+  "sha256": "fa9921d3d73ea5f801c7e687d3d7979ecd9cd637c2f4525ccd5342a4e328e3ab",
+  "depends_on": {
+    "url": "d57c70a68fbf0de11d2cb37dfff2fdbc01ca0bc058cb7b85f1ff4f31dd474f8b",
+    "url-threat": "e206390a9e7cda1ba7ff0eb949db37a1305cea948610e8ba3e3850456bc3d563"
+  }
+}

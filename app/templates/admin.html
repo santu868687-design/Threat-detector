@@ -59,6 +59,33 @@
     {% else %}<li>No administrator rules saved.</li>{% endfor %}
     </ul>
   </section>
+  <section class="panel" id="url-reputation">
+    <h2>URL reputation snapshots</h2>
+    <p>Upload an authorized UTF-8 text snapshot with one complete URL per line. Matches apply to the exact URL and expire automatically.</p>
+    {% if reputation_notice %}<p role="status">{{ reputation_notice }}</p>{% endif %}
+    <form action="{{ url_for('admin_action', action='import-reputation') }}" method="post" enctype="multipart/form-data">
+      {{ csrf() }}
+      <label for="reputation-source">Source</label>
+      <select id="reputation-source" name="source">
+        {% for source in reputation_sources %}<option value="{{ source }}">{{ source }}</option>{% endfor %}
+      </select>
+      <label for="reputation-observed">Snapshot observation time in UTC</label>
+      <input id="reputation-observed" name="observed_at" placeholder="YYYY-MM-DDTHH:MM:SSZ" required>
+      <label for="reputation-file">URL text file</label>
+      <input id="reputation-file" name="snapshot" type="file" accept=".txt,text/plain" required>
+      <button class="button primary">Import snapshot</button>
+    </form>
+    <ul class="admin-items">
+      {% for feed in reputation_feeds %}
+      <li>{{ feed.source }} · Expires {{ feed.expires_at }}
+        <form action="{{ url_for('admin_action', action='remove-reputation') }}" method="post">
+          {{ csrf() }}<input type="hidden" name="source" value="{{ feed.source }}">
+          <button class="button">Remove snapshot</button>
+        </form>
+      </li>
+      {% else %}<li>No active snapshots.</li>{% endfor %}
+    </ul>
+  </section>
   <section class="panel admin-report-panel">
     <h2 id="warning-reports-heading">Warning reports</h2>
     <form method="get">

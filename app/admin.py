@@ -12,6 +12,7 @@ from werkzeug.security import generate_password_hash
 from .accounts import validate_password, validate_username
 from .db import get_db
 from .reviewed_threats import MAX_ENTRIES, exact_url, reviewed_threats
+from .url_reputation import SOURCES, feed_revision, replace_feed
 
 MODES = ("confirmed", "dangerous")
 STATES = ("pending", "confirmed_false_positive", "dismissed")
@@ -82,6 +83,11 @@ def register_admin(app, root, list_reports, record_review):
             reports=list(list_reports(state)),
             state=state,
             states=STATES,
+            reputation_sources=SOURCES,
+            reputation_feeds=feed_revision(
+                db, datetime.now(UTC).isoformat(timespec="seconds")
+            ),
+            reputation_notice=session.pop("reputation_notice", None),
             current_user_id=g.user["id"],
             mode=db.execute(
                 "SELECT block_mode FROM protection_settings WHERE id=1"
@@ -124,6 +130,34 @@ def register_admin(app, root, list_reports, record_review):
                 db.execute(
                     "UPDATE protection_settings SET block_mode=? WHERE id=1", (mode,)
                 )
+        elif action in ("import-reputation", "remove-reputation"):
+            source = form.get("source")
+            if source not in SOURCES:
+                raise ValueError("Choose a supported reputation source.")
+            if action == "import-reputation":
+                upload = request.files.get("snapshot")
+                if not upload:
+                    raise ValueError("Upload a UTF-8 text snapshot.")
+                try:
+                    observed = datetime.fromisoformat(form.get("observed_at", ""))
+                    values = upload.read().decode("utf-8-sig").splitlines()
+                except ValueError, UnicodeError:
+                    raise ValueError(
+                        "Supply a UTF-8 text file and an ISO 8601 observation time."
+                    ) from None
+                count, expiry = replace_feed(
+                    db, source, values, observed, datetime.now(UTC)
+                )
+                session["reputation_notice"] = (
+                    f"Imported {count:,} exact URLs. Expires {expiry}."
+                )
+            else:
+                with db:
+                    db.execute(
+                        "DELETE FROM url_reputation_feeds WHERE source=?", (source,)
+                    )
+                session["reputation_notice"] = "Removed the reputation snapshot."
+            return redirect(url_for("admin_page", _anchor="url-reputation"), 303)
         elif action == "add-rules":
             hours = form.get("hours", type=int)
             reason = form.get("reason", "").strip()

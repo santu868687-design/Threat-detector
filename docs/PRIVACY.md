@@ -16,6 +16,11 @@ website independently of this application.
 - Automatic extension scans record visited supported URLs under the paired user.
   URL query strings can contain sensitive information. Pause protection or use
   exact-hostname exceptions for sites you do not wish to record.
+- The extension may send two yes-or-no observations about credential fields and
+  form destinations on the visible top-level page. Experimental page scoring
+  also accepts bounded counts of page elements. The app can store the
+  observations and model decision with the scan. The extension keeps field
+  values, page text, and form destination addresses in the browser.
 
 No automatic expiry is implemented. Delete history/individual scans in the web
 dashboard and revoke tokens to stop a connection. Web logout alone does not revoke

@@ -25,7 +25,9 @@ from .db import close_db, get_db, init_db, record_scan, scan_dict
 from .detection import Detector, DetectionUnavailable
 from .extension_install import STORES, release_xpi, store_link
 from .message_context import match_message, message_evidence
+from .page_evidence import apply_page_evidence, parse_page_metrics, parse_page_signals
 from .reviewed_threats import exact_url, protection_policy, protection_profile
+from .url_reputation import match_reputation, register_reputation_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_ID = r"[a-p]{32}"
@@ -75,6 +77,7 @@ def create_app(test_config=None):
         },
         EXTENSION_XPI=ROOT / "releases" / "ai-phishguard.xpi",
         REVIEW_KEY=os.environ.get("PHISHGUARD_REVIEW_KEY", ""),
+        PAGE_MODEL_ENABLED=os.environ.get("PHISHGUARD_EXPERIMENTAL_PAGE_MODEL") == "1",
         DATABASE=str(ROOT / "instance" / "phishguard.sqlite3"),
         MAX_CONTENT_LENGTH=1024 * 1024,
         MAX_BULK_URLS=100,
@@ -84,12 +87,15 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
-    app.extensions["detector"] = Detector(ROOT)
+    app.extensions["detector"] = Detector(
+        ROOT, page_model=app.config["PAGE_MODEL_ENABLED"]
+    )
     app.extensions["login_failures"] = {}
     app.extensions["rate_lock"] = threading.Lock()
     app.teardown_appcontext(close_db)
     with app.app_context():
         init_db()
+    register_reputation_cli(app)
 
     def api_error(message, status=400):
         return jsonify(error=message), status
@@ -345,37 +351,53 @@ def create_app(test_config=None):
     def active_policy():
         return protection_policy(ROOT, get_db(), request.host.split(":")[0])
 
-    def analyze(kind, value):
+    def analyze(kind, value, metrics=None):
         detector = app.extensions["detector"]
         if kind != "url":
             return detector.analyze(kind, value)
         policy = active_policy()
         if isinstance(value, str) and len(value.strip()) <= 4096:
+            value = value.strip()
             try:
-                url = exact_url(value.strip(), request.host.split(":")[0])
+                url = exact_url(value, request.host.split(":")[0])
             except ValueError:
                 url = None
-            if url:
-                for entry in policy["reviewed_threats"]:
-                    if entry["url"] == url:
-                        profile = protection_profile(detector.profile(), policy)
-                        return {
-                            "kind": "url",
-                            "input": url,
-                            "score": 100,
-                            "status": "Dangerous",
-                            "confirmed_threat": True,
-                            "model_version": "operator-reviewed",
-                            "policy_version": profile.get("policy_version", "reviewed"),
-                            "revision": profile["revision"],
-                            "flags": [entry["reason"]],
-                            "model_signals": [],
-                            "thresholds": {"suspicious": 30, "dangerous": 70},
-                            "summary": "This exact URL matches an active confirmed threat rule.",
-                            "score_meaning": "Confirmed URL rule; the score is a policy value.",
-                            "limitations": "Exact URL reputation match. No file contents were inspected.",
-                        }
-        result = detector.analyze(kind, value)
+            reviewed = next(
+                (row for row in policy["reviewed_threats"] if row["url"] == url), None
+            )
+            match = (
+                ("operator-reviewed", "Dangerous")
+                if reviewed
+                else match_reputation(get_db(), value, policy["reputation_feeds"])
+            )
+            if match:
+                source, status = match
+                profile = protection_profile(detector.profile(), policy)
+                reason = (
+                    reviewed["reason"] if reviewed else f"Exact URL match in {source}."
+                )
+                return {
+                    "kind": "url",
+                    "input": value,
+                    "score": 100 if status == "Dangerous" else 0,
+                    "status": status,
+                    "confirmed_threat": status == "Dangerous",
+                    "reputation_source": source,
+                    "model_version": source,
+                    "policy_version": profile.get("policy_version", "reviewed"),
+                    "revision": profile["revision"],
+                    "flags": [reason],
+                    "model_signals": [],
+                    "thresholds": {"suspicious": 30, "dangerous": 70},
+                    "summary": reason,
+                    "score_meaning": "Exact URL reputation policy score.",
+                    "limitations": "Exact URL reputation match. No page or file contents were inspected.",
+                }
+        result = (
+            detector.analyze(kind, value, metrics)
+            if metrics is not None
+            else detector.analyze(kind, value)
+        )
         result["revision"] = protection_profile(
             {"revision": result["revision"]}, policy
         )["revision"]
@@ -405,6 +427,17 @@ def create_app(test_config=None):
         kind = data.get("kind", "url")
         if g.extension and kind != "url":
             return api_error("Extension tokens can scan URLs only.", 403)
+        signals = metrics = None
+        if "page_signals" in data or "page_metrics" in data:
+            if not g.extension:
+                return api_error(
+                    "Page signals require a paired browser extension.", 403
+                )
+            signals = parse_page_signals(data.get("page_signals"))
+            if "page_metrics" in data:
+                metrics = parse_page_metrics(data["page_metrics"])
+                if not app.config["PAGE_MODEL_ENABLED"]:
+                    metrics = None
         request_id = data.get("request_id") if g.extension else None
         if request_id is not None and (
             not isinstance(request_id, str) or not 1 <= len(request_id) <= 128
@@ -421,11 +454,12 @@ def create_app(test_config=None):
             )
             if old:
                 return jsonify(scan_dict(old))
-        result = analyze(kind, data.get("input", ""))
+        result = analyze(kind, data.get("input", ""), metrics)
         if kind == "message":
             result["message_verification"] = message_evidence(result["input"])
         else:
             match_message(result, get_db(), g.user["id"])
+            apply_page_evidence(result, signals)
         try:
             saved = record_scan(
                 g.user["id"], result, "extension" if g.extension else "web", request_id

@@ -17,6 +17,7 @@ const CONTINUE_WINDOW = 15_000;
 const continuing = new Set();
 const TTL = 5 * 60 * 1000;
 const running = new Map();
+const currentDocuments = new Map();
 const pairingId = new URL(extension.runtime.getURL("")).hostname;
 let userGeneration = 0;
 const settings = async () => ({
@@ -103,11 +104,11 @@ async function badge(tabId, text, color, title) {
     await extension.action.setTitle({ tabId, title });
   } catch {}
 }
-async function blockTab(tabId, url, entry, generation) {
+async function blockTab(tabId, url, entry, generation, document) {
   if (!entry.blockURL) return true;
   const current = await extension.tabs.get(tabId);
   if (current.url !== url || (current.pendingUrl && current.pendingUrl !== url) ||
-      generation !== userGeneration) return false;
+      generation !== userGeneration || currentDocuments.get(tabId) !== document) return false;
   await extension.tabs.update(tabId, { url: entry.blockURL });
   return true;
 }
@@ -207,6 +208,141 @@ async function armFormGuard(tabId, url, result) {
     // The browser may restrict injection on this page.
   }
 }
+
+// Serialized into the browser's isolated world. Read form attributes only.
+async function inspectCredentialForms(expectedURL, includeMetrics = false) {
+  const isCurrent = () => location.href === expectedURL && document.visibilityState === "visible";
+  if (!isCurrent()) return null;
+  if (document.readyState === "loading") {
+    await new Promise((resolve) => {
+      const ready = () => {
+        clearTimeout(timeout);
+        document.removeEventListener("DOMContentLoaded", ready);
+        resolve();
+      };
+      const timeout = setTimeout(ready, 900);
+      document.addEventListener("DOMContentLoaded", ready, { once: true });
+    });
+  }
+  if (!isCurrent()) return null;
+  const site = (hostname) => {
+    const host = hostname.toLowerCase().replace(/\.$/, "");
+    if (host.includes(":") || /^\d+(?:\.\d+){3}$/.test(host)) return host;
+    const labels = host.split(".");
+    const countryCode = labels.at(-1).length === 2;
+    const secondLevel = /^(?:ac|co|com|edu|gov|net|org)$/.test(labels.at(-2) || "");
+    return labels.slice(countryCode && secondLevel ? -3 : -2).join(".");
+  };
+  const signals = { credential_fields: false, cross_site_submission: false };
+  const fields = document.querySelectorAll('input[type="password"], input[autocomplete~="one-time-code"]');
+  for (let index = 0; index < Math.min(fields.length, 64); index++) {
+    const field = fields[index];
+    if (field.type === "hidden" || field.readOnly || field.matches(":disabled") ||
+        !field.getClientRects().length || getComputedStyle(field).visibility !== "visible")
+      continue;
+    signals.credential_fields = true;
+    const form = field.form;
+    if (!form?.getAttribute("action")?.trim() || form.method === "dialog") continue;
+    try {
+      const destination = new URL(form.action);
+      if (["http:", "https:"].includes(destination.protocol) &&
+          site(destination.hostname) !== site(location.hostname)) {
+        signals.cross_site_submission = true;
+        break;
+      }
+    } catch {
+      // Non-URL action values do not provide a destination signal.
+    }
+  }
+  if (includeMetrics && document.readyState !== "loading" && document.contentType === "text/html") {
+    const limit = 2048;
+    const targets = new Set();
+    const elements = document.querySelectorAll("[href], [src], [action]");
+    for (let index = 0; index < Math.min(limit, elements.length); index++) {
+      const el = elements[index];
+      targets.add((el.getAttribute("href") ?? el.getAttribute("src") ?? el.getAttribute("action")).trim());
+    }
+    let sameHost = 0, externalHost = 0, empty = 0;
+    for (const value of targets) {
+      if (["", "#", "null", "javascript:void(0)"].includes(value.toLowerCase())) {
+        empty++;
+        continue;
+      }
+      try {
+        const target = new URL(value, document.baseURI);
+        if (!["http:", "https:"].includes(target.protocol)) continue;
+        if (target.hostname === location.hostname) sameHost++;
+        else externalHost++;
+      } catch {}
+    }
+    const scripts = document.querySelectorAll("script[src]");
+    let externalScript = false;
+    for (let index = 0; index < Math.min(limit, scripts.length); index++) {
+      try {
+        const target = new URL(scripts[index].getAttribute("src"), document.baseURI);
+        if (["http:", "https:"].includes(target.protocol) && target.hostname !== location.hostname) {
+          externalScript = true;
+          break;
+        }
+      } catch {}
+    }
+    signals.page_metrics = [
+      Math.min(limit, document.forms.length),
+      Math.min(limit, document.images.length),
+      targets.size, sameHost, externalHost, empty,
+      Number(["", "index", "home", "page"].includes(document.title.trim().toLowerCase())),
+      Number(externalScript),
+    ];
+  }
+  return signals;
+}
+
+async function collectPageSignals(tabId, url, document, includeMetrics) {
+  if (!extension.scripting) return null;
+  let timer;
+  try {
+    const tab = await extension.tabs.get(tabId);
+    if (!tab.active || (tab.pendingUrl && tab.pendingUrl !== url) ||
+        currentDocuments.get(tabId) !== document) return null;
+    const target = document?.documentId
+      ? { tabId, documentIds: [document.documentId] }
+      : { tabId, frameIds: [0] };
+    const results = await Promise.race([
+      extension.scripting.executeScript({
+        target, world: "ISOLATED", injectImmediately: true,
+        func: inspectCredentialForms, args: [url, includeMetrics],
+      }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1400); }),
+    ]);
+    const [injected] = results || [];
+    const signals = injected?.result;
+    if (injected?.frameId !== 0 || (document?.documentId && injected.documentId !== document.documentId) ||
+        typeof signals?.credential_fields !== "boolean" ||
+        typeof signals?.cross_site_submission !== "boolean" ||
+        (signals.cross_site_submission && !signals.credential_fields)) return null;
+    const current = await extension.tabs.get(tabId);
+    if (!current.active || current.url !== url ||
+        (current.pendingUrl && current.pendingUrl !== url) ||
+        currentDocuments.get(tabId) !== document) return null;
+    const pageSignals = {
+      credential_fields: signals.credential_fields,
+      cross_site_submission: signals.cross_site_submission,
+    };
+    const metrics = signals.page_metrics;
+    return {
+      pageSignals,
+      ...(includeMetrics && Array.isArray(metrics) && metrics.length === 8 &&
+        metrics.every((value) => Number.isInteger(value) && value >= 0 && value <= 2048)
+        ? { metrics } : {}),
+    };
+  } catch {
+    // Restricted tabs and interrupted document loads retain URL-only scanning.
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sync(config, force = false) {
   if (!config.token) return null;
   const saved = await extension.storage.session.get([
@@ -253,7 +389,7 @@ async function sync(config, force = false) {
   await refreshReviewedRules().catch(() => {});
   return profile;
 }
-async function doScan(tabId, url, force = false, navigationId = "") {
+async function doScan(tabId, url, force, navigationId, document) {
   const operationGeneration = userGeneration;
   const config = await settings();
   if (!config.token)
@@ -301,10 +437,12 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       saved?.url === url &&
       saved.revision === profile.revision &&
       saved.account === config.token &&
+      (profile.page_signals_version !== 1 ||
+        (document && saved.documentKey === document.key)) &&
       Date.now() - saved.at < TTL
     ) {
       if (!shouldBlock(saved.result, profile, config, host)) saved.blockURL = null;
-      if (!(await blockTab(tabId, url, saved, operationGeneration)))
+      if (!(await blockTab(tabId, url, saved, operationGeneration, document)))
         return { error: "Page changed before the warning could be shown.", retryNavigation: true };
       if (!saved.blockURL) await armFormGuard(tabId, url, saved.result);
       return saved.result;
@@ -318,9 +456,18 @@ async function doScan(tabId, url, force = false, navigationId = "") {
     const requestId = navigationId
       ? `${navigationId}:${profile.revision}`
       : crypto.randomUUID();
+    const pageEvidence = profile.page_signals_version === 1
+      ? await collectPageSignals(tabId, url, document, profile.page_metrics_version === 1)
+      : null;
+    if (operationGeneration !== userGeneration || currentDocuments.get(tabId) !== document)
+      return { error: "The page or protection settings changed during the scan." };
     const result = await request("/api/scan", config, {
       method: "POST",
-      body: JSON.stringify({ kind: "url", input: url, request_id: requestId }),
+      body: JSON.stringify({
+        kind: "url", input: url, request_id: requestId,
+        ...(pageEvidence ? { page_signals: pageEvidence.pageSignals } : {}),
+        ...(pageEvidence?.metrics ? { page_metrics: pageEvidence.metrics } : {}),
+      }),
     });
     const latest = await settings();
     if (latest.token !== config.token || latest.backend !== config.backend)
@@ -335,7 +482,9 @@ async function doScan(tabId, url, force = false, navigationId = "") {
         error: "Protection updated during the scan. Please scan again.",
       };
     const current = await extension.tabs.get(tabId);
-    if (current.url !== url)
+    if (currentDocuments.get(tabId) !== document)
+      return { error: "Page changed during the scan." };
+    if (current.url !== url || (current.pendingUrl && current.pendingUrl !== url))
       return { error: "Page changed during the scan. Scan the current page.", retryNavigation: true };
     if (operationGeneration !== userGeneration)
       return {
@@ -347,15 +496,16 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       revision: result.revision,
       at: Date.now(),
       account: config.token,
+      documentKey: document?.key,
       blockURL: shouldBlock(result, currentProfile, latest, host)
         ? extension.runtime.getURL("blocked.html") + "#" + crypto.randomUUID()
         : null,
     };
     await extension.storage.session.set({ [key]: entry });
     await extension.storage.session.remove("scan-error:" + tabId);
-    if (operationGeneration !== userGeneration)
+    if (operationGeneration !== userGeneration || currentDocuments.get(tabId) !== document)
       return {
-        error: "Account or protection settings changed during the scan.",
+        error: "The page or protection settings changed during the scan.",
       };
     await badge(
       tabId,
@@ -367,7 +517,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
       COLORS[result.status],
       `AI PhishGuard — ${result.status} (${result.score}/100)`,
     );
-    if (!(await blockTab(tabId, url, entry, operationGeneration)))
+    if (!(await blockTab(tabId, url, entry, operationGeneration, document)))
       return { error: "Page changed before the warning could be shown.", retryNavigation: true };
     if (!entry.blockURL) await armFormGuard(tabId, url, result);
     if (operationGeneration !== userGeneration)
@@ -382,7 +532,7 @@ async function doScan(tabId, url, force = false, navigationId = "") {
     const latest = await settings();
     if (
       latest.token === config.token &&
-      operationGeneration === userGeneration
+      operationGeneration === userGeneration && currentDocuments.get(tabId) === document
     ) {
       const tab = await extension.tabs.get(tabId).catch(() => null);
       if (tab?.url === url && (!tab.pendingUrl || tab.pendingUrl === url)) {
@@ -397,9 +547,10 @@ async function doScan(tabId, url, force = false, navigationId = "") {
   }
 }
 async function scan(tabId, url, force = false, navigationId = "") {
-  const key = tabId + ":" + url;
+  const document = currentDocuments.get(tabId);
+  const key = tabId + ":" + url + ":" + (document?.key || "");
   if (running.has(key)) return running.get(key);
-  const task = doScan(tabId, url, force, navigationId).finally(() =>
+  const task = doScan(tabId, url, force, navigationId, document).finally(() =>
     running.delete(key),
   );
   running.set(key, task);
@@ -417,8 +568,9 @@ const committedScans = new Map();
 extension.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) return;
   committedScans.delete(details.tabId);
-  if (!supported(details.url)) return;
   const id = details.documentId || crypto.randomUUID();
+  currentDocuments.set(details.tabId, { key: id, documentId: details.documentId });
+  if (!supported(details.url)) return;
   const task = scan(details.tabId, details.url, false, id).catch(() => ({}));
   committedScans.set(details.tabId, { url: details.url, id, documentId: details.documentId, task });
 });
@@ -454,6 +606,7 @@ extension.webNavigation.onHistoryStateUpdated.addListener((details) => {
 });
 extension.tabs.onRemoved.addListener((tabId) => {
   committedScans.delete(tabId);
+  currentDocuments.delete(tabId);
   extension.storage.session.remove(["tab:" + tabId, "scan-error:" + tabId]);
 });
 extension.alarms.onAlarm.addListener(async (alarm) => {

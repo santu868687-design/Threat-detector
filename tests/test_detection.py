@@ -92,13 +92,21 @@ def test_missing_model_is_not_safe(tmp_path):
         Detector(tmp_path).analyze("url", "https://example.com")
 
 
-def test_supplemental_model_can_raise_a_low_score_to_the_warning_floor():
+def test_supplemental_model_can_raise_a_low_score_to_the_warning_floor(monkeypatch):
     detector = Detector(ROOT)
     if (
         detector.profile()["models"].get("url-threat", {}).get("version")
         != "kaggle-domain-v1"
     ):
         pytest.skip("The versioned Kaggle supplemental model is not active")
+    profile = detector.profile
+    monkeypatch.setattr(
+        detector,
+        "profile",
+        lambda patterns=None: {
+            k: v for k, v in profile(patterns).items() if k != "url_risk_policy"
+        },
+    )
     result = detector.analyze("url", "https://example.org/help")
     assert result["status"] == "Suspicious"
     assert result["score"] == 30
@@ -107,6 +115,20 @@ def test_supplemental_model_can_raise_a_low_score_to_the_warning_floor():
     assert warning["model_version"] == "kaggle-domain-v1"
     assert warning["model_output"] >= warning["threshold"] == 0.87
     assert result["revision"] == detector.profile()["revision"]
+
+
+def test_evidence_fusion_reduces_false_severity_without_exempting_host():
+    detector = Detector(ROOT)
+    home = detector.analyze("url", "https://chatgpt.com/")
+    assert home["model_output"] > 0.5
+    assert home["status"] == "Safe"
+    assert home["url_evidence"]["version"] == "url-evidence-v1"
+    docs = detector.analyze("url", "https://docs.python.org/3/")
+    assert docs["status"] != "Dangerous"
+    weighted = detector.analyze(
+        "url", "https://198.51.100.23/login/paypal/confirm-password"
+    )
+    assert weighted["status"] in ("Suspicious", "Dangerous")
 
 
 def test_version_change_during_scan_rejects_mixed_revision_even_if_bytes_match(

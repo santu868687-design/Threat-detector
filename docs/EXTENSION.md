@@ -9,6 +9,13 @@ exceptions skip automatic model scans. They leave confirmed URL rules in place.
 Pasted-link scans return a result without opening the site.
 
 Live scans start at navigation commit and also run on single-page-app URL changes.
+Extension 1.5.0 can read form attributes on the visible top-level page when a
+paired server requests the browser evidence protocol. It sends two boolean
+observations. A visible credential form with an external destination adds a
+reason to review the result. Restricted, background, and pasted-link scans
+use URL analysis. A current-tab scan can check forms that loaded later.
+Site comparison uses hostname grouping and can be ambiguous for shared hosting
+and legitimate external authentication providers.
 If the tab still reports the previous URL, the extension retries when the new
 document finishes loading. The retry reuses the history request ID. The browser
 can begin loading the destination before the verdict. A direct download may

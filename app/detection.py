@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 import joblib
 import numpy as np
 from .features import normalize_url, FEATURE_SCHEMA_VERSION, brand_features
+from .page_evidence import expanded_page_features
+from .url_risk import corroborated, fused_output, url_evidence
 
 
 class DetectionUnavailable(Exception):
@@ -17,13 +19,21 @@ class DetectionUnavailable(Exception):
 
 
 class Detector:
-    def __init__(self, root):
+    def __init__(self, root, page_model=False):
         self.root = Path(root)
+        self.page_model = page_model
         self.lock = threading.RLock()
         self.loaded = {}
         sources = [
             self.root / "app" / name
-            for name in ("__init__.py", "features.py", "detection.py", "model_types.py")
+            for name in (
+                "__init__.py",
+                "features.py",
+                "detection.py",
+                "model_types.py",
+                "url_risk.py",
+                "page_evidence.py",
+            )
         ]
         self.backend_build = hashlib.sha256(
             b"".join(p.read_bytes() for p in sources if p.exists())
@@ -89,9 +99,10 @@ class Detector:
                 or not 0 < data["threshold"] < 1
             ):
                 raise ValueError("Invalid threshold")
-            expected = (
-                "message-tfidf-v1" if kind == "message" else FEATURE_SCHEMA_VERSION
-            )
+            expected = {
+                "message": "message-tfidf-v1",
+                "url-page": "url-page-v2",
+            }.get(kind, FEATURE_SCHEMA_VERSION)
             if data.get("feature_schema") != expected:
                 raise ValueError(
                     "Feature schema changed; restart/update the backend before scanning."
@@ -134,7 +145,48 @@ class Detector:
             "scoring": "Model-derived risk index, not a calibrated probability.",
             "score_policy_version": "risk-index-v2",
             "sync_interval_seconds": 60,
+            "page_signals_version": 1,
         }
+        risk_policy_path = self.root / "config" / "url_risk.json"
+        if (
+            risk_policy_path.is_file()
+            and models.get("url")
+            and models.get("url-threat")
+        ):
+            try:
+                policy = json.loads(risk_policy_path.read_text(encoding="utf-8"))
+                hashes = {
+                    kind: models[kind]["sha256"] for kind in ("url", "url-threat")
+                }
+                if policy["models"] == hashes:
+                    if (
+                        not 0 < policy["warning"] < policy["dangerous"] < 1
+                        or not 0 < policy["primary_confirmation"] < 1
+                        or len(policy["weights"])
+                        != len(url_evidence("https://example.org", 0, 0))
+                        or not all(
+                            math.isfinite(x)
+                            for x in [policy["intercept"], *policy["weights"]]
+                        )
+                    ):
+                        raise ValueError("Invalid evidence policy.")
+                    content["url_risk_policy"] = policy
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                raise DetectionUnavailable(
+                    "URL evidence policy is unavailable."
+                ) from error
+        if self.page_model and content.get("url_risk_policy"):
+            page = self.pointer("url-page")
+            if page.get("depends_on") != policy["models"]:
+                raise DetectionUnavailable(
+                    "Page model requires different URL model versions."
+                )
+            models["url-page"] = {
+                "version": page["version"],
+                "sha256": page["sha256"],
+                "model_threshold": page["threshold"],
+            }
+            content["page_metrics_version"] = 1
         content["revision"] = hashlib.sha256(
             json.dumps(
                 {"profile": content, "patterns": patterns}, sort_keys=True
@@ -174,7 +226,7 @@ class Detector:
             raise DetectionUnavailable("Model changed during scan. Please retry.")
         return model, pointer
 
-    def analyze(self, kind, value):
+    def analyze(self, kind, value, page_metrics=None):
         if not isinstance(value, str) or not value.strip():
             raise ValueError("Enter a URL or message to scan.")
         value = value.strip()
@@ -208,14 +260,76 @@ class Detector:
                 else message_flags(value, patterns)
             )
             supplemental_warning = None
-            if kind == "url" and status == "Safe" and "url-threat" in profile["models"]:
+            evidence = None
+            page_evidence = None
+            policy = profile.get("url_risk_policy") if kind == "url" else None
+            if (
+                kind == "url"
+                and (policy or status == "Safe")
+                and "url-threat" in profile["models"]
+            ):
                 auxiliary, auxiliary_pointer = self.profile_model("url-threat", profile)
                 output = float(auxiliary.predict_proba([value])[0, 1])
                 if not math.isfinite(output) or not 0 <= output <= 1:
                     raise DetectionUnavailable(
                         "Supplemental URL model returned an invalid output."
                     )
-                if output >= auxiliary_pointer["threshold"]:
+                if policy:
+                    combined = fused_output(value, probability, output, policy)
+                    score = risk_index(combined, policy["dangerous"], policy["warning"])
+                    limited = score >= 70 and not corroborated(probability, policy)
+                    if limited:
+                        score = 69.99
+                    status = (
+                        "Dangerous"
+                        if score >= 70
+                        else "Suspicious"
+                        if score >= 30
+                        else "Safe"
+                    )
+                    evidence = {
+                        "version": policy["version"],
+                        "output": round(combined, 6),
+                        "supplemental_output": round(output, 6),
+                        "limited_to_review": limited,
+                    }
+                    if page_metrics is not None and "url-page" in profile["models"]:
+                        page, page_pointer = self.profile_model("url-page", profile)
+                        features = expanded_page_features(
+                            value,
+                            url_evidence(value, probability, output),
+                            page_metrics,
+                        )
+                        if page.n_features_in_ != len(features):
+                            raise DetectionUnavailable(
+                                "Browser page model schema mismatch."
+                            )
+                        page_output = float(page.predict_proba([features])[0, 1])
+                        if not math.isfinite(page_output) or not 0 <= page_output <= 1:
+                            raise DetectionUnavailable(
+                                "Browser page model returned an invalid output."
+                            )
+                        cutoff = page_pointer["threshold"]
+                        page_evidence = {
+                            "version": page_pointer["version"],
+                            "output": round(page_output, 6),
+                            "url_only_score": score,
+                        }
+                        if page_output < cutoff:
+                            score, status = (
+                                min(29.99, round(30 * page_output / cutoff, 2)),
+                                "Safe",
+                            )
+                        elif status != "Dangerous":
+                            score = min(
+                                69.99,
+                                round(
+                                    30 + 39.99 * (page_output - cutoff) / (1 - cutoff),
+                                    2,
+                                ),
+                            )
+                            status = "Suspicious"
+                elif output >= auxiliary_pointer["threshold"]:
                     status, score = "Suspicious", 30.0
                     supplemental_warning = {
                         "model_version": auxiliary_pointer["version"],
@@ -234,11 +348,19 @@ class Detector:
             "revision": profile["revision"],
             "thresholds": {"suspicious": 30, "dangerous": 70},
             "model_output": round(probability, 6),
-            "score_policy_version": "risk-index-v2",
+            "score_policy_version": (
+                page_evidence["version"]
+                if page_evidence
+                else evidence["version"]
+                if evidence
+                else "risk-index-v2"
+            ),
             "flags": flags,
             "model_signals": contributions,
             "model_components": components,
             "supplemental_warning": supplemental_warning,
+            "url_evidence": evidence,
+            "page_evidence": page_evidence,
             "summary": (
                 "The supplemental URL classifier flagged this address. Verify the destination before sharing information or downloading files."
                 if supplemental_warning
@@ -250,28 +372,37 @@ class Detector:
                 if pointer.get("uses_offline_popularity", False)
                 else ""
             )
-            + "; no webpage or live reputation checks."
+            + (
+                ". Includes browser page counts for phishing analysis. File inspection is outside this score."
+                if page_evidence
+                else "; no webpage or live reputation checks."
+            )
             if kind == "url"
             else "English SMS spam/smishing model; broader scam coverage is not validated.",
             "score_meaning": (
                 "The supplemental classifier triggered the 30-point warning floor. The risk index is not a calibrated probability."
                 if supplemental_warning
+                else "Risk index includes experimental browser page evidence."
+                if page_evidence
+                else "Risk index based on both URL models and address signals. Higher scores indicate stronger evidence."
+                if evidence
                 else "Model-derived risk index; not a calibrated probability or safety guarantee."
             ),
         }
 
 
-def risk_index(output, threshold):
+def risk_index(output, threshold, warning=None):
     """Monotonic display mapping; raw validation cutoff maps to a risk index of 70.
 
     Anchors: model output 0 -> 0; 0.6*cutoff -> 30; cutoff -> 70; 1 -> 100.
     Observed warning rules do not add artificial score points.
     """
-    if output < threshold * 0.6:
-        value = output / (threshold * 0.6) * 30
+    warning = threshold * 0.6 if warning is None else warning
+    if output < warning:
+        value = output / warning * 30
         return round(min(value, 29.99), 2)
     if output < threshold:
-        value = 30 + (output - threshold * 0.6) / (threshold * 0.4) * 40
+        value = 30 + (output - warning) / (threshold - warning) * 40
         return round(min(value, 69.99), 2)
     return round(min(100, 70 + (output - threshold) / (1 - threshold) * 30), 2)
 

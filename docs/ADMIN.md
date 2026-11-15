@@ -47,3 +47,30 @@ records retain the original verdict and version.
 Update installed extensions to 1.4.0 to get the new policy. Older add-ons
 retain their previous blocking logic. Firefox production installations need
 a newly signed package.
+
+## URL reputation snapshots
+
+Upload an authorized UTF-8 text file with one full URL per line in **URL
+reputation snapshots**, along with the time the snapshot was obtained.
+Choose the actual threat source, or use **reviewed-legitimate** for exact
+addresses you independently verified. Use ISO 8601 UTC for the observation
+time. Threat snapshots expire after 24 hours and reviewed legitimate
+snapshots after seven days. A new import replaces the selected source.
+Remove a snapshot in Administration to withdraw its verdicts immediately
+from the API.
+
+Use the Flask CLI for files exceeding the web request size limit.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app run import-url-reputation urlhaus path/to/active-urls.txt --observed-at 2026-11-15T06:00:00Z
+```
+
+The example timestamp must be replaced with the actual observation time.
+URLhaus authenticated downloads offer a text export. OpenPhish Community
+Feed data is for permitted research and personal use under its terms.
+[URLhaus API](https://urlhaus.abuse.ch/api/)
+· [OpenPhish terms](https://www.openphish.com/terms.html)
+
+The browser receives snapshot revisions and verdicts for its own submitted
+URLs. Bulk snapshot matches use the API scan path. The separate operator
+exact-rule list can also install network-layer blocks ahead of navigation.

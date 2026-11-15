@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS protection_settings (
 INSERT INTO protection_settings (id,block_mode) VALUES (1,'confirmed') ON CONFLICT (id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS confirmed_urls (
  url TEXT PRIMARY KEY, reason TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS url_reputation_feeds (
+ source TEXT PRIMARY KEY, revision TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS url_reputation_entries (
+ source TEXT NOT NULL REFERENCES url_reputation_feeds(source) ON DELETE CASCADE,
+ url_hash TEXT NOT NULL, PRIMARY KEY(source,url_hash));
+CREATE INDEX IF NOT EXISTS url_reputation_by_hash ON url_reputation_entries(url_hash);
 """
 
 

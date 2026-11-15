@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .message_context import match_url
+from .url_reputation import feed_revision
 
 MAX_ENTRIES = 100
 
@@ -37,6 +38,7 @@ def protection_policy(root, db, backend_host):
     return {
         "block_mode": mode["block_mode"],
         "reviewed_threats": list(entries.values()),
+        "reputation_feeds": feed_revision(db, now),
     }
 
 

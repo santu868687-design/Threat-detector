@@ -24,6 +24,8 @@ function environment() {
     scanHook = null,
     afterCache = null,
     currentUrl = "https://example.com";
+  let active = true;
+  let inspectScript = null;
   let profile = {
     api_version: 1,
     revision: "rev1",
@@ -88,10 +90,10 @@ function environment() {
     },
     tabs: {
       async get(id) {
-        return { id, url: currentUrl };
+        return { id, url: currentUrl, active };
       },
       async query() {
-        return [{ id: 1, url: "https://example.com" }];
+        return [{ id: 1, url: currentUrl, active }];
       },
       async update(id, options) {
         warnings.push({ id, url: options.url });
@@ -106,6 +108,7 @@ function environment() {
     scripting: {
       async executeScript(options) {
         scripts.push(options);
+        return inspectScript?.(options);
       },
     },
     alarms: {
@@ -164,7 +167,7 @@ function environment() {
     };
   };
   let now = Date.now();
-  const runScan = vm.runInNewContext(code + "\nscan;", {
+  const scope = vm.createContext({
     chrome,
     fetch,
     URL,
@@ -174,8 +177,12 @@ function environment() {
     crypto: webcrypto,
     console,
     structuredClone,
-    setTimeout: (callback) => queueMicrotask(callback),
+    setTimeout: (callback, delay) => delay === 1400
+      ? setTimeout(callback, delay)
+      : queueMicrotask(callback),
+    clearTimeout,
   });
+  const runScan = vm.runInContext(code + "\nscan;", scope);
   const call = (message) =>
     new Promise((resolve) =>
       handler(
@@ -225,6 +232,24 @@ function environment() {
     },
     setCurrentUrl(url) {
       currentUrl = url;
+    },
+    setActive(value) { active = value; },
+    setInspectScript(fn) { inspectScript = fn; },
+    async inspectForms(fields, properties = {}) {
+      const location = new URL("https://login.example.co.uk/session");
+      Object.assign(scope, {
+        location,
+        document: {
+          readyState: "complete",
+          visibilityState: "visible",
+          querySelectorAll: () => fields,
+          ...properties,
+        },
+        getComputedStyle: () => ({ visibility: "visible" }),
+      });
+      return structuredClone(await vm.runInContext(
+        "inspectCredentialForms(location.href)", scope
+      ));
     },
     contentMessage(message) {
       let responded = false;
@@ -359,7 +384,7 @@ test("dangerous result replaces the matching tab with a private block page", asy
 test("navigation change prevents a delayed warning and cached result", async () => {
   const e = environment();
   e.setResult({ status: "Dangerous", score: 95 });
-  e.setCurrentUrl("https://other.example");
+  e.setScanHook(() => e.setCurrentUrl("https://other.example"));
   const result = await e.call({ type: "SCAN" });
   assert.match(result.error, /Page changed/);
   assert.equal(e.warnings.length, 0);
@@ -552,4 +577,117 @@ test("a successful profile refresh does not erase the current page's scan failur
   const recovered = await e.call({ type: "GET_STATE" });
   assert.equal(recovered.scanError, "");
   assert.equal(recovered.result.status, "Safe");
+});
+
+test("form inspection compares visible credential forms and avoids input values", async () => {
+  const e = environment();
+  const field = (action, properties = {}) => ({
+    type: "password",
+    readOnly: false,
+    matches: () => false,
+    getClientRects: () => [{}],
+    get value() { throw new Error("Credential value was read"); },
+    form: { action, method: "post", getAttribute: () => action },
+    ...properties,
+  });
+  const same = field("https://auth.example.co.uk/submit");
+  const outside = field("https://example.net/submit");
+  assert.deepEqual(await e.inspectForms([same]), {
+    credential_fields: true, cross_site_submission: false,
+  });
+  assert.deepEqual(await e.inspectForms([same, outside]), {
+    credential_fields: true, cross_site_submission: true,
+  });
+  assert.deepEqual(await e.inspectForms([
+    field("https://example.net/submit", { getClientRects: () => [] }),
+    field("https://example.net/submit", { type: "hidden" }),
+    field("https://example.net/submit", { matches: () => true }),
+  ]), { credential_fields: false, cross_site_submission: false });
+  assert.deepEqual(await e.inspectForms([field("javascript:void(0)")]), {
+    credential_fields: true, cross_site_submission: false,
+  });
+  assert.equal(await e.inspectForms([outside], { visibilityState: "hidden" }), null);
+});
+
+test("current-tab scans send only the two negotiated page signals", async () => {
+  const e = environment();
+  e.setProfile({ page_signals_version: 1 });
+  e.setInspectScript(() => [{
+    frameId: 0, result: {
+      credential_fields: true, cross_site_submission: true, unexpected: "discarded",
+      page_metrics: [1, 14, 8, 4, 3, 1, 0, 1],
+    },
+  }]);
+  await e.call({ type: "SCAN" });
+  const scan = e.requests.find((request) => request.url.endsWith("/api/scan"));
+  assert.deepEqual(JSON.parse(scan.options.body).page_signals, {
+    credential_fields: true, cross_site_submission: true,
+  });
+  assert.equal(JSON.parse(scan.options.body).page_metrics, undefined);
+  assert.equal(e.scripts[0].world, "ISOLATED");
+  assert.equal(e.scripts[0].target.frameIds[0], 0);
+  await e.call({ type: "SCAN_URL", url: "https://example.net/" });
+  assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
+  assert.equal(e.scripts.length, 1);
+});
+
+test("page counts are sent only when the backend advertises the experimental schema", async () => {
+  const e = environment();
+  e.setProfile({ page_signals_version: 1, page_metrics_version: 1 });
+  const counts = [1, 14, 8, 4, 3, 1, 0, 1];
+  e.setInspectScript(() => [{
+    frameId: 0, result: {
+      credential_fields: true, cross_site_submission: false, page_metrics: counts,
+    },
+  }]);
+  await e.call({ type: "SCAN" });
+  const scan = e.requests.find((request) => request.url.endsWith("/api/scan"));
+  assert.deepEqual(JSON.parse(scan.options.body).page_metrics, counts);
+  assert.equal(e.scripts[0].args[1], true);
+});
+
+test("background tabs and blocked injection fall back to URL-only scans", async () => {
+  const e = environment();
+  e.setProfile({ page_signals_version: 1 });
+  e.setActive(false);
+  await e.runScan(1, "https://example.com");
+  assert.equal(e.scripts.length, 0);
+  assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
+  e.setActive(true);
+  e.setInspectScript(() => { throw new Error("Host excluded"); });
+  await e.runScan(1, "https://example.com", true);
+  assert.equal(e.scripts.length, 1);
+  assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
+});
+
+test("a same-URL reload collects signals for the new top-level document", async () => {
+  const e = environment();
+  e.setProfile({ page_signals_version: 1 });
+  e.setInspectScript((options) => {
+    const [documentId] = options.target.documentIds;
+    return [{ frameId: 0, documentId, result: {
+      credential_fields: true, cross_site_submission: documentId === "second",
+    } }];
+  });
+  for (const documentId of ["first", "second"]) {
+    const event = { tabId: 1, frameId: 0, documentId, url: "https://example.com" };
+    e.onCommit(event);
+    await e.onComplete(event);
+  }
+  assert.equal(e.scripts.length, 2);
+  const requests = e.requests.filter((r) => r.url.endsWith("/api/scan"));
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests.map((r) => JSON.parse(r.options.body).page_signals.cross_site_submission), [false, true]);
+});
+
+test("page signals from a mismatched document are discarded", async () => {
+  const e = environment();
+  e.setProfile({ page_signals_version: 1 });
+  e.setInspectScript(() => [{ frameId: 0, documentId: "wrong", result: {
+    credential_fields: true, cross_site_submission: true,
+  } }]);
+  const event = { tabId: 1, frameId: 0, documentId: "current", url: "https://example.com" };
+  e.onCommit(event);
+  await e.onComplete(event);
+  assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
 });

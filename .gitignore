@@ -11,3 +11,4 @@ artifacts/
 !models/url-20261103T195827Z.joblib
 !models/message-20261103T173731Z.joblib
 !models/url-threat-kaggle-v1.joblib
+!models/url-page-expanded.joblib
