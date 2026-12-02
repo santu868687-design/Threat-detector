@@ -476,10 +476,10 @@ test("confirmed threats still block in confirmed-only mode and disconnect clears
   assert.equal((await e.blockedDetails()).result, undefined);
 });
 
-test("suspicious navigation shows a dialog and enforces the continue delay", async () => {
+test("above-70 warning shows a dialog and enforces the continue delay", async () => {
   const e = environment();
   e.setProfile({ block_mode: "confirmed" });
-  e.setResult({ status: "Suspicious", score: 45 });
+  e.setResult({ status: "Dangerous", score: 75 });
   e.setInspectScript(() => [{ result: true }]);
   await e.call({ type: "SCAN" });
   const injection = e.scripts.find(s => s.func.name === "suspiciousDialog");
@@ -496,13 +496,27 @@ test("suspicious navigation shows a dialog and enforces the continue delay", asy
 
 test("suspicious dialog rejects stale requests and can go back", async () => {
   const e = environment();
-  e.setResult({ status: "Suspicious", score: 45 });
+  e.setProfile({ block_mode: "confirmed" });
+  e.setResult({ status: "Dangerous", score: 75 });
   e.setInspectScript(() => [{ result: true }]);
   await e.call({ type: "SCAN" });
   assert.match((await e.suspiciousAction("continue", { warningId: "wrong" })).error, /expired/);
   assert.equal((await e.suspiciousAction("back")).ok, true);
   assert.equal(e.warnings.at(-1).back, true);
   assert.match((await e.suspiciousAction("continue")).error, /expired/);
+});
+
+test("scores at or below 70 never inject the on-page warning", async () => {
+  const e = environment();
+  e.setProfile({ block_mode: "confirmed" });
+  for (const score of [30, 69.99, 70]) {
+    e.setResult({ status: score < 70 ? "Suspicious" : "Dangerous", score });
+    await e.call({ type: "SCAN" });
+  }
+  assert.equal(e.scripts.filter(s => s.func.name === "suspiciousDialog").length, 0);
+  e.setResult({ status: "Dangerous", score: 70.01 });
+  await e.call({ type: "SCAN" });
+  assert.equal(e.scripts.filter(s => s.func.name === "suspiciousDialog").length, 1);
 });
 
 test("dangerous interstitial goes back without continuing to the flagged site", async () => {

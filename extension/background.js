@@ -157,7 +157,7 @@ function suspiciousDialog(url, warningId, score, summary, flags, unlockAt) {
   };
   add("p", "AI PhishGuard", "brand");
   add("h2", "This website looks suspicious").id = "warning-title";
-  add("p", `Suspicious · ${Number(score).toFixed(2)}/100`, "risk");
+  add("p", `Risk score · ${Number(score).toFixed(2)}/100`, "risk");
   add("p", url);
   add("p", summary);
   const list = add("ul", "");
@@ -216,7 +216,8 @@ function suspiciousDialog(url, warningId, score, summary, flags, unlockAt) {
   return true;
 }
 async function warnSuspicious(tabId, entry, generation, document) {
-  if (entry.result.status !== "Suspicious" || entry.warningDismissed) return true;
+  if (!Number.isFinite(entry.result.score) || entry.result.score <= 70 ||
+      !["Suspicious", "Dangerous"].includes(entry.result.status) || entry.warningDismissed) return true;
   if (generation !== userGeneration || currentDocuments.get(tabId) !== document) return true;
   const config = await settings();
   if (!config.enabled || config.token !== entry.account || generation !== userGeneration ||
@@ -766,7 +767,8 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const entry = saved[key];
       const tab = await extension.tabs.get(tabId);
       const document = currentDocuments.get(tabId);
-      if (!config.enabled || !config.token || !entry || entry.result.status !== "Suspicious" ||
+      if (!config.enabled || !config.token || !entry || !Number.isFinite(entry.result.score) ||
+          entry.result.score <= 70 || !["Suspicious", "Dangerous"].includes(entry.result.status) ||
           entry.warningDismissed || !message.warningId || message.warningId !== entry.warningId ||
           entry.account !== config.token || entry.revision !== saved.profile?.revision ||
           sender.url !== entry.url || tab.url !== entry.url ||

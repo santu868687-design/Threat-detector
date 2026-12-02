@@ -67,8 +67,8 @@ manual checklist in both browsers before claiming validated native support.
 - Keep sign-out and critical controls accessible at mobile widths.
 # Warning and blocking verification on 2 December 2026
 
-Backend 1.7.0 and extension 1.6.0 passed 65 Python tests and 47 JavaScript
-tests. New worker regressions check Suspicious modal injection, the ten-second
+Backend 1.7.0 and extension 1.6.0 passed 65 Python tests and 48 JavaScript
+tests. New worker regressions check the strictly-above-70 popup boundary, modal injection, the ten-second
 override delay, dismissal on the current page, rejection of stale warning
 actions, Go back, and Dangerous interstitial history navigation.
 
@@ -98,4 +98,3 @@ the project's accuracy gate. Full local evidence is saved in the ignored
 instance/three-threat-verification.json file.
 
 Source [OpenPhish Community Feed](https://www.openphish.com/phishing_feeds.html).
-

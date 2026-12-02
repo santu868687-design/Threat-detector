@@ -111,7 +111,7 @@ for direct installation on Android.
 - [Mozilla self-distribution](https://extensionworkshop.com/documentation/publish/self-distribution/)
 # Suspicious site dialog in extension 1.6.0
 
-An eligible current-page Suspicious verdict opens an on-page modal with the
+A current-page model verdict with a score strictly above 70/100 opens an on-page modal with the
 address, score, reasons, precautions, Go back and Continue anyway. Continue
 unlocks after ten seconds, enforced again by the worker. Dismissal applies
 to that cached document and protection revision. Reloading the page can
@@ -127,4 +127,3 @@ mode in Administration to also interrupt Dangerous model verdicts. A Render
 backend update synchronizes detection policy. Install extension 1.6.0 to
 receive these browser UI changes. Firefox production packages need Mozilla
 signing before installation.
-
