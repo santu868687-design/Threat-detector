@@ -78,3 +78,23 @@ Errors return `{"error":"Human-readable message"}`. Common codes: 400 invalid
 input, 401 unauthenticated/invalid token, 403 CSRF/origin/operation disallowed,
 404 unknown/unowned record, 409 username exists, 413 request too large, 429 login
 attempt limit, 503 detection unavailable. Errors are not classified as Safe.
+
+## Page identity extension (backend 1.8.0)
+
+The paired protection profile additionally advertises `page_identity_version: 1`,
+`page_identity_policy` (version, brand IDs, aliases and official domains), and
+`threat_feed_status`. Policy contents participate in the protection revision.
+Paired `POST /api/scan` requests may include `page_identity` alongside the existing
+`page_signals` object:
+
+```json
+{"brands":["microsoft"],"login_language":true,"password_fields":true,"cross_site_password_post":false,"insecure_password":false}
+```
+
+Only those five keys are accepted; brand IDs must be unique registry entries,
+at most three. Other fields must be booleans. Password-related form observations
+require `password_fields`. Web-session clients cannot submit page observations.
+The response includes derived `brand_domain_mismatch` and `official_claimed_domain`
+when identity was inspected. Non-reputation results include `protection_coverage`;
+`coverage_note` is present when no active threat-provider snapshot is installed.
+This is a risk rule, not a calibrated phishing probability or malware scan.

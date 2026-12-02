@@ -97,3 +97,47 @@ def test_only_paired_extensions_can_supply_page_signals(app, alice):
     ).json
     assert result["status"] == "Dangerous"
     assert result["reputation_source"] == "urlhaus"
+
+
+def test_paired_identity_analysis_promotes_custom_domain_and_preserves_official(
+    app, alice
+):
+    client, csrf = alice
+    identity = {
+        "brands": ["microsoft"],
+        "login_language": True,
+        "password_fields": True,
+        "cross_site_password_post": False,
+        "insecure_password": False,
+    }
+    data = {
+        "input": "https://ordinary-business.example/login",
+        "page_identity": identity,
+        "page_signals": {"credential_fields": True, "cross_site_submission": False},
+    }
+    assert (
+        client.post("/api/scan", headers={"X-CSRF-Token": csrf}, json=data).status_code
+        == 403
+    )
+    extension_id = "b" * 32
+    token = client.post(
+        "/api/extension-tokens",
+        headers={"X-CSRF-Token": csrf},
+        json={"extension_id": extension_id},
+    ).json["token"]
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Extension-ID": extension_id,
+        "Origin": f"chrome-extension://{extension_id}",
+    }
+    result = app.test_client().post("/api/scan", headers=headers, json=data)
+    assert result.status_code == 201
+    assert result.json["score"] == 75
+    assert result.json["page_identity"]["brand_domain_mismatch"]
+    official = app.test_client().post(
+        "/api/scan",
+        headers=headers,
+        json={**data, "input": "https://login.microsoftonline.com/"},
+    )
+    assert official.json["score"] == 12.5
+    assert not official.json["page_identity"]["brand_domain_mismatch"]

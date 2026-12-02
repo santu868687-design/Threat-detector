@@ -244,7 +244,7 @@ function environment() {
     },
     setActive(value) { active = value; },
     setInspectScript(fn) { inspectScript = fn; },
-    async inspectForms(fields, properties = {}) {
+    async inspectForms(fields, properties = {}, identityPolicy = null) {
       const location = new URL("https://login.example.co.uk/session");
       Object.assign(scope, {
         location,
@@ -255,9 +255,10 @@ function environment() {
           ...properties,
         },
         getComputedStyle: () => ({ visibility: "visible" }),
+        identityPolicy,
       });
       return structuredClone(await vm.runInContext(
-        "inspectCredentialForms(location.href)", scope
+        "inspectCredentialForms(location.href, false, identityPolicy)", scope
       ));
     },
     contentMessage(message) {
@@ -689,6 +690,39 @@ test("current-tab scans send only the two negotiated page signals", async () => 
   await e.call({ type: "SCAN_URL", url: "https://example.net/" });
   assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
   assert.equal(e.scripts.length, 1);
+});
+
+test("identity inspection sends bounded brand IDs and never credential values", async () => {
+  const e = environment();
+  const policy = JSON.parse(fs.readFileSync("config/page_identity.json", "utf8"));
+  const password = {
+    type: "password", readOnly: false, matches: () => false,
+    getClientRects: () => [{}], form: null,
+    get value() { throw new Error("Credential value was read"); },
+  };
+  const result = await e.inspectForms([password], {
+    contentType: "text/html", title: "Microsoft sign in",
+    querySelectorAll: (selector) => selector === "h1,h2" ? [] : [password],
+  }, policy);
+  assert.deepEqual(result.page_identity, {
+    brands: ["microsoft"], login_language: true, password_fields: true,
+    cross_site_password_post: false, insecure_password: false,
+  });
+});
+
+test("negotiated page identity reaches the scan API", async () => {
+  const e = environment();
+  const policy = JSON.parse(fs.readFileSync("config/page_identity.json", "utf8"));
+  e.setProfile({ page_signals_version: 1, page_identity_version: 1, page_identity_policy: policy });
+  const identity = { brands: ["paypal"], login_language: true, password_fields: true,
+    cross_site_password_post: false, insecure_password: false };
+  e.setInspectScript(() => [{ frameId: 0, result: {
+    credential_fields: true, cross_site_submission: false, page_identity: identity,
+  } }]);
+  await e.call({ type: "SCAN" });
+  const scan = e.requests.find(request => request.url.endsWith("/api/scan"));
+  assert.deepEqual(JSON.parse(scan.options.body).page_identity, identity);
+  assert.deepEqual(e.scripts[0].args[2], policy);
 });
 
 test("page counts are sent only when the backend advertises the experimental schema", async () => {

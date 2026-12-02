@@ -26,8 +26,10 @@ from .detection import Detector, DetectionUnavailable
 from .extension_install import STORES, release_xpi, store_link
 from .message_context import match_message, message_evidence
 from .page_evidence import apply_page_evidence, parse_page_metrics, parse_page_signals
+from .page_identity import apply_page_identity, identity_policy, parse_page_identity
 from .reviewed_threats import exact_url, protection_policy, protection_profile
 from .url_reputation import match_reputation, register_reputation_cli
+from .threat_refresh import ThreatRefresher
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_ID = r"[a-p]{32}"
@@ -78,6 +80,8 @@ def create_app(test_config=None):
         EXTENSION_XPI=ROOT / "releases" / "ai-phishguard.xpi",
         REVIEW_KEY=os.environ.get("PHISHGUARD_REVIEW_KEY", ""),
         PAGE_MODEL_ENABLED=os.environ.get("PHISHGUARD_EXPERIMENTAL_PAGE_MODEL") == "1",
+        AUTO_REPUTATION_ENABLED=os.environ.get("PHISHGUARD_AUTO_REPUTATION", "1")
+        == "1",
         DATABASE=str(ROOT / "instance" / "phishguard.sqlite3"),
         MAX_CONTENT_LENGTH=1024 * 1024,
         MAX_BULK_URLS=100,
@@ -87,11 +91,15 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
+        app.config.setdefault("TESTING", False)
+        if app.config["TESTING"] and "AUTO_REPUTATION_ENABLED" not in test_config:
+            app.config["AUTO_REPUTATION_ENABLED"] = False
     app.extensions["detector"] = Detector(
         ROOT, page_model=app.config["PAGE_MODEL_ENABLED"]
     )
     app.extensions["login_failures"] = {}
     app.extensions["rate_lock"] = threading.Lock()
+    app.extensions["threat_refresher"] = ThreatRefresher(app)
     app.teardown_appcontext(close_db)
     with app.app_context():
         init_db()
@@ -349,6 +357,7 @@ def create_app(test_config=None):
         return jsonify(ok=True)
 
     def active_policy():
+        app.extensions["threat_refresher"].maybe_refresh()
         return protection_policy(ROOT, get_db(), request.host.split(":")[0])
 
     def analyze(kind, value, metrics=None):
@@ -401,11 +410,25 @@ def create_app(test_config=None):
         result["revision"] = protection_profile(
             {"revision": result["revision"]}, policy
         )["revision"]
+        result["protection_coverage"] = {
+            "active_reputation_sources": [
+                feed["source"] for feed in policy["reputation_feeds"]
+            ],
+            "automatic_refresh": app.extensions["threat_refresher"].status(),
+        }
+        if not any(
+            feed["source"] in ("openphish", "urlhaus")
+            for feed in policy["reputation_feeds"]
+        ):
+            result["coverage_note"] = (
+                "No active phishing or malware threat snapshot is installed. This verdict uses the available model and page evidence."
+            )
         return result
 
     @app.get("/api/protection-profile")
     @authenticated
     def profile():
+        policy = active_policy()
         latest_message = (
             get_db()
             .execute(
@@ -415,8 +438,9 @@ def create_app(test_config=None):
             .fetchone()
         )
         return jsonify(
+            threat_feed_status=app.extensions["threat_refresher"].status(),
             message_context_revision=latest_message["id"],
-            **protection_profile(app.extensions["detector"].profile(), active_policy()),
+            **protection_profile(app.extensions["detector"].profile(), policy),
             account={"id": g.user["id"], "username": g.user["username"]},
         )
 
@@ -427,13 +451,17 @@ def create_app(test_config=None):
         kind = data.get("kind", "url")
         if g.extension and kind != "url":
             return api_error("Extension tokens can scan URLs only.", 403)
-        signals = metrics = None
-        if "page_signals" in data or "page_metrics" in data:
+        signals = metrics = identity = None
+        if "page_signals" in data or "page_metrics" in data or "page_identity" in data:
             if not g.extension:
                 return api_error(
                     "Page signals require a paired browser extension.", 403
                 )
             signals = parse_page_signals(data.get("page_signals"))
+            if "page_identity" in data:
+                identity = parse_page_identity(
+                    data["page_identity"], identity_policy(ROOT)
+                )
             if "page_metrics" in data:
                 metrics = parse_page_metrics(data["page_metrics"])
                 if not app.config["PAGE_MODEL_ENABLED"]:
@@ -460,6 +488,9 @@ def create_app(test_config=None):
         else:
             match_message(result, get_db(), g.user["id"])
             apply_page_evidence(result, signals)
+            apply_page_identity(result, identity, identity_policy(ROOT))
+            if identity is None:
+                result["limitations"] += " Page identity was not inspected."
         try:
             saved = record_scan(
                 g.user["id"], result, "extension" if g.extension else "web", request_id

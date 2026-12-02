@@ -1,5 +1,7 @@
 # AI PhishGuard handoff
 
+Latest status: see **Current follow-up — 2 December 2026** at the end of this file.
+
 Shutdown checkpoint: 4 November 2026, about 02:44 IST. Local release 1.2.0.
 Deadline: Thursday 5 November. Workspace: D:\threat detecter.
 App: http://127.0.0.1:5000. Start it with start.cmd or README.md's command.
@@ -161,3 +163,31 @@ triggered the block after retry, and enforced the 10-second override. Two API
 calls created one history row. Native browser and hosted device retests are
 pending. Refresh the backend for the new model, update the extension, and use
 the safe demonstration in DEMO.md.
+
+## Current follow-up — 2 December 2026
+
+Backend 1.8.0 / extension 1.7.0 implements versioned credential-page identity
+evidence and automatic OpenPhish refresh during active use. See PAGE_IDENTITY.md
+and PAGE_IDENTITY_EVALUATION.md before interpreting results. Existing URL/page
+models are unchanged. The 95% combined precision/recall goal remains unproven.
+
+Verification: 92 Python tests, 50 JavaScript tests, eight controlled native Edge
+extraction cases passed; release models load; unsigned Firefox package rebuilt.
+Live OpenPhish download imported 300 records into an isolated temporary database;
+three exact sample lookups matched Dangerous without visiting targets. Static
+rule-only CompPhish audit: TP22/FP0/FN7164/TN8054; this is narrow extra coverage,
+not a general detector. No native installed-extension Render/mobile test yet.
+
+Next session: deploy backend from Git, install/reload extension 1.7.0 (Firefox
+requires signing for ordinary installation), pair and verify native navigation
+against controlled pages. Check Administration > URL reputation snapshots for
+refresh status. Default confirmed-only mode blocks exact threats; unconfirmed
+scores above70 show the modal. Use Dangerous mode only when its extra blocking
+is intended. PHISHGUARD_AUTO_REPUTATION=0 disables feed downloads.
+
+Re-run commands: `.\.venv\Scripts\python.exe -m pytest -q`,
+`node --test tests/*.test.cjs`,
+`.\.venv\Scripts\python.exe -m scripts.check_release_models`.
+No new application server or keep-awake process was started by this follow-up.
+Browser and evaluation child processes completed; generated outputs remain in
+ignored instance/artifacts. Personal Report/ and VoxBox PPT files are unstaged.

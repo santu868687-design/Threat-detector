@@ -41,6 +41,7 @@ function showResult(r) {
   const meta = node("p", "result-meta", r.score_meaning);
   meta.append(node("br"), `Model ${r.model_version} · policy ${r.policy_version}`);
   card.append(head, url, node("p", "", r.summary), flags, meta);
+  if (r.coverage_note) card.append(node("p", "result-meta", r.coverage_note));
   if (r.linked_message) {
     const context = r.linked_message;
     const brand = context.brand || "Unknown organization";

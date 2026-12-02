@@ -127,3 +127,10 @@ mode in Administration to also interrupt Dangerous model verdicts. A Render
 backend update synchronizes detection policy. Install extension 1.6.0 to
 receive these browser UI changes. Firefox production packages need Mozilla
 signing before installation.
+
+Extension 1.7.0 adds negotiated credential-page identity inspection. A convincing
+custom domain can trigger an impersonation warning when it claims a supported
+brand and requests its password. The backend also refreshes current OpenPhish
+evidence during active use. Install/reload the new extension code; updating the
+backend alone does not install browser code. See [PAGE_IDENTITY.md](PAGE_IDENTITY.md)
+for the exact rule, supported brands, privacy and evaluation limits.

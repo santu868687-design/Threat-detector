@@ -50,3 +50,10 @@ on account/session changes. Cross-tab messages clear stale dashboards, response
 owner headers detect session changes, and a session-generation guard discards late
 responses from previous accounts. These checks complement server-side ownership;
 they are not encryption or isolation from a person with access to local files.
+
+Extension 1.7.0 additionally sends recognized brand IDs and four booleans about
+login language and password forms. It does not send credential values, arbitrary
+page text, HTML or form destination URLs. These observations are stored with the
+scan. A background worker downloads the fixed public OpenPhish feed during
+active use unless `PHISHGUARD_AUTO_REPUTATION=0`; no target website is fetched.
+See [PAGE_IDENTITY.md](PAGE_IDENTITY.md) for scope and retention boundaries.

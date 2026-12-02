@@ -1,0 +1,12 @@
+{
+  "version": "page-identity-v1",
+  "brands": [
+    {"id": "google", "name": "Google", "aliases": ["google", "gmail"], "domains": ["google.com", "google.co.in", "google.co.uk"]},
+    {"id": "microsoft", "name": "Microsoft", "aliases": ["microsoft", "outlook", "office 365", "microsoft 365"], "domains": ["microsoft.com", "microsoftonline.com", "live.com", "office.com", "office365.com"]},
+    {"id": "paypal", "name": "PayPal", "aliases": ["paypal"], "domains": ["paypal.com"]},
+    {"id": "apple", "name": "Apple", "aliases": ["apple id", "apple account", "icloud"], "domains": ["apple.com", "icloud.com"]},
+    {"id": "amazon", "name": "Amazon", "aliases": ["amazon"], "domains": ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.co.jp", "amazon.ca", "amazon.com.au"]},
+    {"id": "github", "name": "GitHub", "aliases": ["github"], "domains": ["github.com"]},
+    {"id": "openai", "name": "OpenAI", "aliases": ["openai", "chatgpt"], "domains": ["openai.com", "chatgpt.com"]}
+  ]
+}

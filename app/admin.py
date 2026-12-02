@@ -84,6 +84,7 @@ def register_admin(app, root, list_reports, record_review):
             state=state,
             states=STATES,
             reputation_sources=SOURCES,
+            automatic_reputation=app.extensions["threat_refresher"].status(),
             reputation_feeds=feed_revision(
                 db, datetime.now(UTC).isoformat(timespec="seconds")
             ),

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI PhishGuard",
   "description": "Investigate links with your AI PhishGuard server, with explainable risk and full-page site blocking.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "webNavigation", "alarms", "scripting", "declarativeNetRequest"],
   "host_permissions": ["http://*/*", "https://*/*"],

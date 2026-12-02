@@ -333,7 +333,7 @@ async function armFormGuard(tabId, url, result) {
 }
 
 // Serialized into the browser's isolated world. Read form attributes only.
-async function inspectCredentialForms(expectedURL, includeMetrics = false) {
+async function inspectCredentialForms(expectedURL, includeMetrics = false, identityPolicy = null) {
   const isCurrent = () => location.href === expectedURL && document.visibilityState === "visible";
   if (!isCurrent()) return null;
   if (document.readyState === "loading") {
@@ -357,6 +357,7 @@ async function inspectCredentialForms(expectedURL, includeMetrics = false) {
     return labels.slice(countryCode && secondLevel ? -3 : -2).join(".");
   };
   const signals = { credential_fields: false, cross_site_submission: false };
+  let passwordFields = false, crossSitePasswordPost = false, insecurePassword = false;
   const fields = document.querySelectorAll('input[type="password"], input[autocomplete~="one-time-code"]');
   for (let index = 0; index < Math.min(fields.length, 64); index++) {
     const field = fields[index];
@@ -364,18 +365,38 @@ async function inspectCredentialForms(expectedURL, includeMetrics = false) {
         !field.getClientRects().length || getComputedStyle(field).visibility !== "visible")
       continue;
     signals.credential_fields = true;
+    const password = field.type === "password";
+    passwordFields ||= password;
+    insecurePassword ||= password && location.protocol === "http:";
     const form = field.form;
     if (!form?.getAttribute("action")?.trim() || form.method === "dialog") continue;
     try {
       const destination = new URL(form.action);
+      if (password && destination.protocol === "http:") insecurePassword = true;
       if (["http:", "https:"].includes(destination.protocol) &&
           site(destination.hostname) !== site(location.hostname)) {
         signals.cross_site_submission = true;
-        break;
+        if (password && form.method.toLowerCase() === "post") crossSitePasswordPost = true;
       }
     } catch {
       // Non-URL action values do not provide a destination signal.
     }
+  }
+  if (identityPolicy?.brands && document.contentType === "text/html") {
+    const headings = [...document.querySelectorAll("h1,h2")].slice(0, 12)
+      .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+    const claim = [document.title.slice(0, 512), ...headings.map(el => el.textContent.slice(0, 160))].join(" ").toLowerCase();
+    const containsAlias = (alias) => {
+      const escaped = alias.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp("(^|[^a-z0-9])" + escaped + "($|[^a-z0-9])", "i").test(claim);
+    };
+    signals.page_identity = {
+      brands: identityPolicy.brands.filter(brand => brand.aliases.some(containsAlias)).slice(0, 3).map(brand => brand.id),
+      login_language: /\b(?:sign[ -]?in|log[ -]?in|password|account verification|verify (?:your )?account)\b/i.test(claim),
+      password_fields: passwordFields,
+      cross_site_password_post: crossSitePasswordPost,
+      insecure_password: insecurePassword,
+    };
   }
   if (includeMetrics && document.readyState !== "loading" && document.contentType === "text/html") {
     const limit = 2048;
@@ -420,7 +441,7 @@ async function inspectCredentialForms(expectedURL, includeMetrics = false) {
   return signals;
 }
 
-async function collectPageSignals(tabId, url, document, includeMetrics) {
+async function collectPageSignals(tabId, url, document, includeMetrics, identityPolicy) {
   if (!extension.scripting) return null;
   let timer;
   try {
@@ -433,7 +454,7 @@ async function collectPageSignals(tabId, url, document, includeMetrics) {
     const results = await Promise.race([
       extension.scripting.executeScript({
         target, world: "ISOLATED", injectImmediately: true,
-        func: inspectCredentialForms, args: [url, includeMetrics],
+        func: inspectCredentialForms, args: [url, includeMetrics, identityPolicy],
       }),
       new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1400); }),
     ]);
@@ -452,8 +473,14 @@ async function collectPageSignals(tabId, url, document, includeMetrics) {
       cross_site_submission: signals.cross_site_submission,
     };
     const metrics = signals.page_metrics;
+    const identity = signals.page_identity;
+    const keys = ["brands", "login_language", "password_fields", "cross_site_password_post", "insecure_password"];
     return {
       pageSignals,
+      ...(identityPolicy && identity && Array.isArray(identity.brands) &&
+        identity.brands.length <= 3 && identity.brands.every(id => identityPolicy.brands.some(brand => brand.id === id)) &&
+        keys.slice(1).every(key => typeof identity[key] === "boolean")
+        ? { identity: Object.fromEntries(keys.map(key => [key, identity[key]])) } : {}),
       ...(includeMetrics && Array.isArray(metrics) && metrics.length === 8 &&
         metrics.every((value) => Number.isInteger(value) && value >= 0 && value <= 2048)
         ? { metrics } : {}),
@@ -582,7 +609,8 @@ async function doScan(tabId, url, force, navigationId, document) {
       ? `${navigationId}:${profile.revision}`
       : crypto.randomUUID();
     const pageEvidence = profile.page_signals_version === 1
-      ? await collectPageSignals(tabId, url, document, profile.page_metrics_version === 1)
+      ? await collectPageSignals(tabId, url, document, profile.page_metrics_version === 1,
+          profile.page_identity_version === 1 ? profile.page_identity_policy : null)
       : null;
     if (operationGeneration !== userGeneration || currentDocuments.get(tabId) !== document)
       return { error: "The page or protection settings changed during the scan." };
@@ -592,6 +620,7 @@ async function doScan(tabId, url, force, navigationId, document) {
         kind: "url", input: url, request_id: requestId,
         ...(pageEvidence ? { page_signals: pageEvidence.pageSignals } : {}),
         ...(pageEvidence?.metrics ? { page_metrics: pageEvidence.metrics } : {}),
+        ...(pageEvidence?.identity ? { page_identity: pageEvidence.identity } : {}),
       }),
     });
     const latest = await settings();

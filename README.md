@@ -13,6 +13,12 @@ See [message verification, reviewed blocks and warning reports](docs/PROTECTION_
 Use [Administration](docs/ADMIN.md) to manage browser blocking, confirmed URL
 rules, warning reports, and account data.
 
+Backend 1.8.0 / extension 1.7.0 add [credential-page impersonation signals and
+automatic threat-feed refresh](docs/PAGE_IDENTITY.md). Read the [verification
+results and limits](docs/PAGE_IDENTITY_EVALUATION.md); this addition does not
+establish 95% combined precision and recall. Reload/install the new extension
+to collect the new page evidence.
+
 ## Features
 
 - URL and message analysis with a 0–100 risk index and Safe/Suspicious/Dangerous status.

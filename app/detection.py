@@ -11,6 +11,7 @@ import joblib
 import numpy as np
 from .features import normalize_url, FEATURE_SCHEMA_VERSION, brand_features
 from .page_evidence import expanded_page_features
+from .page_identity import identity_policy
 from .url_risk import corroborated, fused_output, url_evidence
 
 
@@ -33,6 +34,7 @@ class Detector:
                 "model_types.py",
                 "url_risk.py",
                 "page_evidence.py",
+                "page_identity.py",
             )
         ]
         self.backend_build = hashlib.sha256(
@@ -146,6 +148,8 @@ class Detector:
             "score_policy_version": "risk-index-v2",
             "sync_interval_seconds": 60,
             "page_signals_version": 1,
+            "page_identity_version": 1,
+            "page_identity_policy": identity_policy(self.root),
         }
         risk_policy_path = self.root / "config" / "url_risk.json"
         if (
