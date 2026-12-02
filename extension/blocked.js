@@ -35,7 +35,7 @@ async function refresh() {
   byId("override").hidden = true;
   unlockAt = 0;
   updateCountdown();
-  byId("summary").textContent = "Access to the flagged page was interrupted. Close this tab to leave it.";
+  byId("summary").textContent = "Access to the flagged page was interrupted. Go back to leave it.";
   byId("risk").textContent = "";
   byId("target").textContent = "";
   byId("flags").replaceChildren();
@@ -70,7 +70,7 @@ extension.storage.onChanged.addListener((_changes, area) => {
 refresh().catch(() => {});
 byId("leave").addEventListener("click", async () => {
   try {
-    const response = await extension.runtime.sendMessage({ type: "LEAVE_BLOCK" });
+    const response = await extension.runtime.sendMessage({ type: "GO_BACK_BLOCK" });
     if (response?.ok) return;
   } catch {}
   byId("summary").textContent = "Use your browser's tab controls to close this page.";

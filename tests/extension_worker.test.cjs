@@ -89,6 +89,10 @@ function environment() {
       async setTitle() {},
     },
     tabs: {
+      async goBack(id) {
+        warnings.push({ id, back: true });
+        currentUrl = "https://previous.example/";
+      },
       async get(id) {
         return { id, url: currentUrl, active };
       },
@@ -205,6 +209,11 @@ function environment() {
     blockedDetails: (type = "GET_BLOCK") => new Promise((resolve) => handler(
       { type, page: currentUrl },
       { id: chrome.runtime.id, tab: { id: 1 }, url: currentUrl },
+      resolve,
+    )),
+    suspiciousAction: (action, overrides = {}) => new Promise((resolve) => handler(
+      { type: "SUSPICIOUS_ACTION", warningId: stores.session["tab:1"]?.warningId, action, ...overrides },
+      { id: chrome.runtime.id, tab: { id: 1 }, frameId: 0, url: currentUrl },
       resolve,
     )),
     requests,
@@ -465,6 +474,43 @@ test("confirmed threats still block in confirmed-only mode and disconnect clears
   assert.equal((await e.blockedDetails()).result.confirmed_threat, true);
   await e.call({ type: "DISCONNECT" });
   assert.equal((await e.blockedDetails()).result, undefined);
+});
+
+test("suspicious navigation shows a dialog and enforces the continue delay", async () => {
+  const e = environment();
+  e.setProfile({ block_mode: "confirmed" });
+  e.setResult({ status: "Suspicious", score: 45 });
+  e.setInspectScript(() => [{ result: true }]);
+  await e.call({ type: "SCAN" });
+  const injection = e.scripts.find(s => s.func.name === "suspiciousDialog");
+  assert.ok(injection);
+  assert.equal(injection.args[0], "https://example.com");
+  assert.match((await e.suspiciousAction("continue")).error, /10-second/);
+  e.advance(10000);
+  assert.equal((await e.suspiciousAction("continue")).ok, true);
+  const count = e.scripts.length;
+  await e.runScan(1, "https://example.com");
+  assert.equal(e.scripts.length, count);
+  assert.equal(e.warnings.length, 0);
+});
+
+test("suspicious dialog rejects stale requests and can go back", async () => {
+  const e = environment();
+  e.setResult({ status: "Suspicious", score: 45 });
+  e.setInspectScript(() => [{ result: true }]);
+  await e.call({ type: "SCAN" });
+  assert.match((await e.suspiciousAction("continue", { warningId: "wrong" })).error, /expired/);
+  assert.equal((await e.suspiciousAction("back")).ok, true);
+  assert.equal(e.warnings.at(-1).back, true);
+  assert.match((await e.suspiciousAction("continue")).error, /expired/);
+});
+
+test("dangerous interstitial goes back without continuing to the flagged site", async () => {
+  const e = environment();
+  e.setResult({ status: "Dangerous", score: 95 });
+  await e.call({ type: "SCAN" });
+  assert.equal((await e.blockedDetails("GO_BACK_BLOCK")).ok, true);
+  assert.equal(e.warnings.at(-1).back, true);
 });
 
 test("Render wake-up retries the scan with the same request ID and skips idle polling", async () => {

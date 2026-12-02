@@ -112,10 +112,128 @@ async function blockTab(tabId, url, entry, generation, document) {
   await extension.tabs.update(tabId, { url: entry.blockURL });
   return true;
 }
+async function goBackFromWarning(tabId, flaggedURL) {
+  await extension.tabs.goBack(tabId).catch(() => extension.tabs.update(tabId, { url: "about:blank" }));
+  const tab = await extension.tabs.get(tabId);
+  if (tab.url === flaggedURL || tab.pendingUrl === flaggedURL)
+    await extension.tabs.update(tabId, { url: "about:blank" });
+}
 function shouldBlock(result, profile, config, host) {
   return config.enabled && (result.confirmed_threat === true ||
     (profile.block_mode === "dangerous" && result.status === "Dangerous" &&
       !config.allowlist.includes(host)));
+}
+function suspiciousDialog(url, warningId, score, summary, flags, unlockAt) {
+  if (location.href !== url) return false;
+  const existing = document.getElementById("phishguard-suspicious-warning");
+  if (existing?.dataset.warningId === warningId) return true;
+  existing?.remove();
+  const host = document.createElement("div");
+  host.id = "phishguard-suspicious-warning";
+  host.style.setProperty("all", "initial", "important");
+  host.dataset.warningId = warningId;
+  const root = host.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = `
+    dialog { box-sizing:border-box; width:min(32rem,calc(100vw - 2rem)); max-height:85vh;
+      overflow:auto; padding:1.5rem; border:1px solid #d9e3df; border-radius:16px;
+      background:white; color:#22372d; font:16px/1.5 system-ui,sans-serif; }
+    dialog::backdrop { background:rgb(15 30 24 / 65%); }
+    h2 { margin:.5rem 0; font-size:1.5rem; } p { overflow-wrap:anywhere; }
+    .brand { color:#14654d; font-weight:700; } .risk { color:#93641b; font-weight:700; }
+    button { min-height:44px; padding:.7rem 1rem; border:1px solid #14654d;
+      border-radius:8px; background:#14654d; color:white; font:inherit; cursor:pointer; }
+    button:disabled { opacity:.5; cursor:wait; }
+    .continue { background:white; color:#14654d; } .actions { display:flex; flex-wrap:wrap; gap:.6rem; }
+  `;
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-labelledby", "warning-title");
+  const add = (tag, text, className) => {
+    const item = document.createElement(tag);
+    item.textContent = text;
+    if (className) item.className = className;
+    dialog.append(item);
+    return item;
+  };
+  add("p", "AI PhishGuard", "brand");
+  add("h2", "This website looks suspicious").id = "warning-title";
+  add("p", `Suspicious · ${Number(score).toFixed(2)}/100`, "risk");
+  add("p", url);
+  add("p", summary);
+  const list = add("ul", "");
+  for (const flag of flags.slice(0, 4)) {
+    const item = document.createElement("li");
+    item.textContent = flag;
+    list.append(item);
+  }
+  add("p", "Verify the address before continuing. Avoid entering passwords, payment details or one-time codes, downloading files, or granting permissions.");
+  const actions = add("div", "", "actions");
+  const back = document.createElement("button");
+  back.textContent = "Go back";
+  const proceed = document.createElement("button");
+  proceed.className = "continue";
+  actions.append(back, proceed);
+  const status = add("p", "");
+  status.setAttribute("role", "status");
+  const api = globalThis.browser ?? globalThis.chrome;
+  let busy = false;
+  const countdown = () => {
+    if (!host.isConnected || location.href !== url) {
+      clearInterval(timer);
+      dialog.close();
+      host.remove();
+      return;
+    }
+    const remaining = Math.max(0, Math.ceil((unlockAt - Date.now()) / 1000));
+    proceed.disabled = busy || remaining > 0;
+    proceed.textContent = remaining ? `Continue anyway (${remaining}s)` : "Continue anyway";
+  };
+  const choose = async (action) => {
+    if (busy || (action === "continue" && proceed.disabled)) return;
+    busy = true;
+    countdown();
+    try {
+      const response = await api.runtime.sendMessage({ type: "SUSPICIOUS_ACTION", warningId, action });
+      if (!response?.ok) throw new Error(response?.error || "This warning has expired. Scan this page again.");
+      clearInterval(timer);
+      dialog.close();
+      host.remove();
+    } catch (error) {
+      status.textContent = error.message;
+      busy = false;
+      countdown();
+    }
+  };
+  back.addEventListener("click", () => choose("back"));
+  proceed.addEventListener("click", () => choose("continue"));
+  dialog.addEventListener("cancel", (event) => event.preventDefault());
+  root.append(style, dialog);
+  document.documentElement.append(host);
+  const timer = setInterval(countdown, 250);
+  countdown();
+  dialog.showModal();
+  back.focus();
+  return true;
+}
+async function warnSuspicious(tabId, entry, generation, document) {
+  if (entry.result.status !== "Suspicious" || entry.warningDismissed) return true;
+  if (generation !== userGeneration || currentDocuments.get(tabId) !== document) return true;
+  const config = await settings();
+  if (!config.enabled || config.token !== entry.account || generation !== userGeneration ||
+      currentDocuments.get(tabId) !== document) return true;
+  entry.warningId ||= crypto.randomUUID();
+  entry.warningUnlockAt ||= Date.now() + CONTINUE_DELAY;
+  await extension.storage.session.set({ ["tab:" + tabId]: entry });
+  try {
+    const results = await extension.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: suspiciousDialog,
+      args: [entry.url, entry.warningId, entry.result.score, entry.result.summary, entry.result.flags, entry.warningUnlockAt],
+    });
+    return results?.[0]?.result === true;
+  } catch {
+    return false;
+  }
 }
 async function clearCached() {
   const cached = await extension.storage.session.get(null);
@@ -125,6 +243,10 @@ async function clearCached() {
     await extension.storage.session.remove([...keys, ...failures]);
   for (const key of keys) {
     const id = Number(key.slice(4));
+    await extension.scripting.executeScript({
+      target: { tabId: id, frameIds: [0] },
+      func: () => document.getElementById("phishguard-suspicious-warning")?.remove(),
+    }).catch(() => {});
     await badge(
       id,
       "",
@@ -445,6 +567,8 @@ async function doScan(tabId, url, force, navigationId, document) {
       if (!(await blockTab(tabId, url, saved, operationGeneration, document)))
         return { error: "Page changed before the warning could be shown.", retryNavigation: true };
       if (!saved.blockURL) await armFormGuard(tabId, url, saved.result);
+      if (!saved.blockURL && !(await warnSuspicious(tabId, saved, operationGeneration, document)))
+        return { ...saved.result, retryNavigation: true };
       return saved.result;
     }
     await badge(
@@ -520,6 +644,8 @@ async function doScan(tabId, url, force, navigationId, document) {
     if (!(await blockTab(tabId, url, entry, operationGeneration, document)))
       return { error: "Page changed before the warning could be shown.", retryNavigation: true };
     if (!entry.blockURL) await armFormGuard(tabId, url, result);
+    if (!entry.blockURL && !(await warnSuspicious(tabId, entry, operationGeneration, document)))
+      return { ...result, retryNavigation: true };
     if (operationGeneration !== userGeneration)
       return {
         error: "Account or protection settings changed during the scan.",
@@ -629,10 +755,41 @@ extension.alarms.onAlarm.addListener(async (alarm) => {
   }
 });
 extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "SUSPICIOUS_ACTION" && sender.id === extension.runtime.id &&
+      sender.tab && sender.frameId === 0) {
+    (async () => {
+      const generation = userGeneration;
+      const tabId = sender.tab.id;
+      const key = "tab:" + tabId;
+      const config = await settings();
+      const saved = await extension.storage.session.get([key, "profile"]);
+      const entry = saved[key];
+      const tab = await extension.tabs.get(tabId);
+      const document = currentDocuments.get(tabId);
+      if (!config.enabled || !config.token || !entry || entry.result.status !== "Suspicious" ||
+          entry.warningDismissed || !message.warningId || message.warningId !== entry.warningId ||
+          entry.account !== config.token || entry.revision !== saved.profile?.revision ||
+          sender.url !== entry.url || tab.url !== entry.url ||
+          (tab.pendingUrl && tab.pendingUrl !== tab.url) ||
+          (document?.documentId && sender.documentId !== document.documentId) ||
+          generation !== userGeneration)
+        return { error: "This warning has expired. Scan the current page again." };
+      if (message.action === "continue") {
+        if (Date.now() < entry.warningUnlockAt)
+          return { error: "Wait for the 10-second warning before continuing." };
+        await extension.storage.session.set({ [key]: { ...entry, warningDismissed: true } });
+      } else if (message.action === "back") {
+        try { await extension.tabs.goBack(tabId); }
+        catch { await extension.tabs.update(tabId, { url: "about:blank" }); }
+      } else return { error: "Unknown warning action." };
+      return { ok: true };
+    })().then(sendResponse, (error) => sendResponse({ error: error.message }));
+    return true;
+  }
   const blockedPage = extension.runtime.getURL("blocked.html");
   if (sender.id === extension.runtime.id && sender.tab &&
       sender.url?.split("#")[0] === blockedPage &&
-      ["GET_BLOCK", "LEAVE_BLOCK", "CONTINUE_BLOCK", "REPORT_BLOCK"].includes(message.type)) {
+      ["GET_BLOCK", "LEAVE_BLOCK", "GO_BACK_BLOCK", "CONTINUE_BLOCK", "REPORT_BLOCK"].includes(message.type)) {
     const tabId = sender.tab.id;
     const continuingBlock = message.type === "CONTINUE_BLOCK";
     if (continuingBlock && continuing.has(tabId)) {
@@ -647,6 +804,11 @@ extension.runtime.onMessage.addListener((message, sender, sendResponse) => {
           (tab.pendingUrl && tab.pendingUrl !== tab.url)) return {};
       if (message.type === "LEAVE_BLOCK") {
         await extension.tabs.remove(tabId);
+        return { ok: true };
+      }
+      if (message.type === "GO_BACK_BLOCK") {
+        const entry = (await extension.storage.session.get("tab:" + tabId))["tab:" + tabId];
+        await goBackFromWarning(tabId, entry?.url);
         return { ok: true };
       }
       const key = "tab:" + tabId;

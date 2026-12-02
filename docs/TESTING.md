@@ -65,3 +65,37 @@ manual checklist in both browsers before claiming validated native support.
 - Switch accounts during a pending scan: no previous user's result is rendered.
 - Check invalid/oversized/hostile file input and partial-success row handling.
 - Keep sign-out and critical controls accessible at mobile widths.
+# Warning and blocking verification on 2 December 2026
+
+Backend 1.7.0 and extension 1.6.0 passed 65 Python tests and 47 JavaScript
+tests. New worker regressions check Suspicious modal injection, the ten-second
+override delay, dismissal on the current page, rejection of stale warning
+actions, Go back, and Dangerous interstitial history navigation.
+
+A native headless Edge check rendered the actual modal function at 390 px
+and 1440 px, checking its modal state, countdown and both buttons. The UI
+fixture used a shortened one-second deadline. Worker tests separately enforce
+the production ten-second deadline. The isolated Edge extension-loading
+attempt produced no worker. Full native extension lifecycle remains unverified.
+
+The actual local Flask API and real extension worker were also exercised with
+simulated browser APIs, a temporary database and Dangerous blocking enabled.
+Three distinct OpenPhish-listed hostnames returned Dangerous at 83.41/100.
+All three opened the branded interstitial and passed the timed continuation
+check, with one history row per URL. Destinations were used only as URL text.
+
+| Defanged hostname | Verdict | Worker block |
+|---|---|---|
+| obocjway30p-y9da7k4-8912655842-kouuiniiq[.]pages[.]dev | Dangerous, 83.41 | Passed |
+| j0m6b-z7f-q1ki-frhxl-20-11-2026-aa[.]pages[.]dev | Dangerous, 83.41 | Passed |
+| oygzq-tsn-u8dm-jk1or-20-11-2026-aa[.]pages[.]dev | Dangerous, 83.41 | Passed |
+
+These are selected examples on a shared hosting provider. The selection
+evaluated 19 feed URLs, obtaining three Dangerous, nine Suspicious and seven
+Safe verdicts. The seven Safe results are misses against the feed labels.
+This check establishes the three selected worker blocks and does not meet
+the project's accuracy gate. Full local evidence is saved in the ignored
+instance/three-threat-verification.json file.
+
+Source [OpenPhish Community Feed](https://www.openphish.com/phishing_feeds.html).
+

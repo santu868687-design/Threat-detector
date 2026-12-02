@@ -109,3 +109,22 @@ for direct installation on Android.
 - [Chrome distribution](https://developer.chrome.com/docs/extensions/how-to/distribute)
 - [Microsoft Edge publishing](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)
 - [Mozilla self-distribution](https://extensionworkshop.com/documentation/publish/self-distribution/)
+# Suspicious site dialog in extension 1.6.0
+
+An eligible current-page Suspicious verdict opens an on-page modal with the
+address, score, reasons, precautions, Go back and Continue anyway. Continue
+unlocks after ten seconds, enforced again by the worker. Dismissal applies
+to that cached document and protection revision. Reloading the page can
+warn again. A pasted URL scan reports its result in the extension popup.
+The dialog requires browser permission to inject into the destination.
+
+Go back uses browser history and falls back to a blank page when history
+is unavailable. The Dangerous interstitial also offers Go back. Its back
+action avoids leaving the user on the flagged history entry.
+
+Default blocking still applies to confirmed exact threats. Select Dangerous
+mode in Administration to also interrupt Dangerous model verdicts. A Render
+backend update synchronizes detection policy. Install extension 1.6.0 to
+receive these browser UI changes. Firefox production packages need Mozilla
+signing before installation.
+
