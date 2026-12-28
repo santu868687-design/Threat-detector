@@ -88,6 +88,22 @@ def test_identity_schema_rejects_unbounded_or_inconsistent_data(changed):
         parse_page_identity({**deepcopy(OBSERVATIONS), **changed}, POLICY)
 
 
+@pytest.mark.parametrize("signal", ["cross_site_password_post", "insecure_password"])
+def test_impersonation_that_exposes_the_password_crosses_block_score(signal):
+    result = verdict("https://demo-site.example/")
+    observed = {**OBSERVATIONS, "brands": ["northwind-demo"], signal: True}
+    apply_page_identity(result, observed, POLICY)
+    assert result["score"] == 95
+    assert result["status"] == "Dangerous"
+
+
+def test_cross_site_post_without_brand_claim_does_not_cross_block_score():
+    result = verdict("https://independent.example/")
+    observed = {**OBSERVATIONS, "brands": [], "cross_site_password_post": True}
+    apply_page_identity(result, observed, POLICY)
+    assert result["score"] == 12.5
+
+
 def test_exact_reputation_retains_priority():
     result = {
         **verdict("https://independent.example/"),

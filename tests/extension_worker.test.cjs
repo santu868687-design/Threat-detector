@@ -785,3 +785,14 @@ test("page signals from a mismatched document are discarded", async () => {
   await e.onComplete(event);
   assert.equal(JSON.parse(e.requests.at(-1).options.body).page_signals, undefined);
 });
+
+test("a risk score of 90 or more blocks even in confirmed-only mode", async () => {
+  const e = environment();
+  e.setProfile({ block_mode: "confirmed" });
+  e.setResult({ status: "Dangerous", score: 89.99 });
+  await e.call({ type: "SCAN" });
+  assert.equal(e.warnings.length, 0);
+  e.setResult({ status: "Dangerous", score: 90 });
+  await e.runScan(1, "https://example.com", true);
+  assert.match(e.warnings.at(-1).url, /blocked[.]html#/);
+});

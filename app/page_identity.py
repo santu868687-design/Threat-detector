@@ -63,12 +63,17 @@ def apply_page_identity(result, observations, policy):
     }
     if result.get("reputation_source"):
         return
+    # A false brand claim that also sends the password elsewhere, or sends it
+    # unencrypted, is strong enough to cross the extension's blocking score.
+    exposed = mismatch and (
+        observations["cross_site_password_post"] or observations["insecure_password"]
+    )
     if mismatch:
         result["flags"].append(
             f"This password page claims {claims[0]['name']} on an unverified domain. "
             "Open the organization's official website independently before signing in."
         )
-        result["score"] = max(result["score"], 75.0)
+        result["score"] = max(result["score"], 95.0 if exposed else 75.0)
         result["status"] = "Dangerous"
         result["summary"] = (
             "Credential-page impersonation signals detected. Verify the organization and domain."

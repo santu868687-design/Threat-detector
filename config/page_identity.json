@@ -7,6 +7,7 @@
     {"id": "apple", "name": "Apple", "aliases": ["apple id", "apple account", "icloud"], "domains": ["apple.com", "icloud.com"]},
     {"id": "amazon", "name": "Amazon", "aliases": ["amazon"], "domains": ["amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.co.jp", "amazon.ca", "amazon.com.au"]},
     {"id": "github", "name": "GitHub", "aliases": ["github"], "domains": ["github.com"]},
-    {"id": "openai", "name": "OpenAI", "aliases": ["openai", "chatgpt"], "domains": ["openai.com", "chatgpt.com"]}
+    {"id": "openai", "name": "OpenAI", "aliases": ["openai", "chatgpt"], "domains": ["openai.com", "chatgpt.com"]},
+    {"id": "northwind-demo", "name": "Northwind Demo Bank (fictional)", "aliases": ["northwind demo bank"], "domains": ["northwind-demo.example"]}
   ]
 }

@@ -12,6 +12,8 @@ const COLORS = {
   Dangerous: "#c3594b",
   Unavailable: "#8a958e",
 };
+// Risk scores at or above this are blocked, whatever the server block mode.
+const BLOCK_SCORE = 90;
 const CONTINUE_DELAY = 10_000;
 const CONTINUE_WINDOW = 15_000;
 const continuing = new Set();
@@ -120,8 +122,8 @@ async function goBackFromWarning(tabId, flaggedURL) {
 }
 function shouldBlock(result, profile, config, host) {
   return config.enabled && (result.confirmed_threat === true ||
-    (profile.block_mode === "dangerous" && result.status === "Dangerous" &&
-      !config.allowlist.includes(host)));
+    (!config.allowlist.includes(host) && (result.score >= BLOCK_SCORE ||
+      (profile.block_mode === "dangerous" && result.status === "Dangerous"))));
 }
 function suspiciousDialog(url, warningId, score, summary, flags, unlockAt) {
   if (location.href !== url) return false;
